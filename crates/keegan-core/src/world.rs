@@ -395,7 +395,7 @@ impl World {
             if dead_buf[i] {
                 continue; // tuée plus tôt dans ce tick
             }
-            let mut c = creatures[i];
+            let mut c = creatures[i].clone();
             let ph = c.phenotype;
             c.age += 1;
             let room = (ph.energy_capacity - c.energy).max(0.0);
@@ -490,18 +490,20 @@ impl World {
                         walk(&mut c, i, planet, members, cp, |from| {
                             step_toward(planet, from, target)
                         });
-                        let prey = creatures[t];
-                        if grid.distance(c.hex, prey.hex) <= cp.attack_range {
+                        let prey = &creatures[t];
+                        let (prey_hex, prey_ph, prey_energy) =
+                            (prey.hex, prey.phenotype, prey.energy);
+                        if grid.distance(c.hex, prey_hex) <= cp.attack_range {
                             counters.attacks += 1;
                             c.energy -= ph.attack_cost(cp);
-                            if rng.chance(ph.hunt_success(&prey.phenotype, cp)) {
+                            if rng.chance(ph.hunt_success(&prey_ph, cp)) {
                                 dead_buf[t] = true;
-                                remove_member(members, prey.hex, t);
+                                remove_member(members, prey_hex, t);
                                 alive -= 1;
                                 counters.deaths_predation += 1;
                                 let room = (ph.energy_capacity - c.energy).max(0.0);
-                                let gain = prey.phenotype.carcass_value(prey.energy, cp)
-                                    * ph.meat_efficiency;
+                                let gain =
+                                    prey_ph.carcass_value(prey_energy, cp) * ph.meat_efficiency;
                                 c.energy += gain.min(room);
                             }
                         }
@@ -544,7 +546,7 @@ impl World {
             if alive < cp.max_population as usize && c.energy >= ph.repro_threshold(cp) {
                 let transfer = ph.repro_transfer();
                 c.energy -= transfer * (1.0 + cp.birth_overhead);
-                let genome = c.genome.mutated(rng, cp.mutation_sigma);
+                let genome = c.genome.mutated(rng, &cp.mutation_rates());
                 let child_ph = Phenotype::express(&genome, cp);
                 let hex = random_land_neighbor(planet, c.hex, rng).unwrap_or(c.hex);
                 let max_age = child_ph.draw_max_age(cp, rng);

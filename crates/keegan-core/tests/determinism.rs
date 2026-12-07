@@ -11,9 +11,9 @@
 use keegan_core::params::{CreatureParams, SimParams, WorldParams};
 use keegan_core::{StateHash, World};
 
-const SEED: u64 = 20_261_207;
+const SEED: u64 = 20_261_220;
 const TICKS: u64 = 1_500;
-const EXPECTED_HASH: u64 = 0x9f2e_87f2_e0b2_8174;
+const EXPECTED_HASH: u64 = 0x43d2_4046_54e8_1ed9;
 
 fn reference_params() -> SimParams {
     SimParams {

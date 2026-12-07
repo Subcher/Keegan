@@ -156,7 +156,8 @@ pub struct CreatureParams {
     pub initial_energy_fraction: f64,
     /// Plafond de population : aucune naissance au-delà. Défaut : 20 000.
     pub max_population: u32,
-    /// Écart-type des gènes des créatures initiales autour de 0.5. Défaut : 0.05.
+    /// Écart-type des traits des créatures initiales autour de 0.5 (leur ADN est
+    /// synthétisé pour les exprimer, au pas de 1/36). Défaut : 0.05.
     pub initial_gene_spread: f64,
     /// Fraction des créatures initiales qui naissent carnivores (gène de régime tiré
     /// dans `[0.8, 1]`) ; les autres naissent herbivores (régime dans `[0, 0.2]`).
@@ -258,9 +259,26 @@ pub struct CreatureParams {
     /// Surcoût d'une naissance, en fraction de l'énergie transmise (énergie perdue).
     /// Défaut : 0.25.
     pub birth_overhead: f64,
-    /// Écart-type de la mutation de chaque gène normalisé, à chaque naissance.
-    /// Défaut : 0.02.
-    pub mutation_sigma: f64,
+    /// Probabilité, pour chaque base de l'ADN, d'être remplacée par une autre base à
+    /// la copie (substitution). Dans un codon, elle change le trait de ±1/36 ou
+    /// ±2/36 (1re et 2e bases) ou rien (3e base) ; le promoteur et le code du trait
+    /// tolèrent une substitution. Avec le défaut, un enfant porte en moyenne 4,5
+    /// substitutions et chaque trait dérive d'environ 0,02 par génération.
+    /// Résolution 1/65536. Défaut : 0.01.
+    pub dna_substitution_rate: f64,
+    /// Probabilité, pour chaque base, d'une insertion ou d'une délétion d'une base à
+    /// la copie. Dans un gène, elle décale le cadre de lecture : gène raccourci,
+    /// allongé ou détruit. Résolution 1/65536. Défaut : 0.00005.
+    pub dna_indel_rate: f64,
+    /// Probabilité, à chaque naissance, qu'un segment de 6 à 120 bases soit dupliqué
+    /// en tandem (peut ajouter une copie d'un gène : effet de dose). Défaut : 0.01.
+    pub dna_duplication_rate: f64,
+    /// Probabilité, à chaque naissance, qu'un segment de 6 à 120 bases soit perdu.
+    /// Défaut : 0.01.
+    pub dna_deletion_rate: f64,
+    /// Longueur maximale de l'ADN, en bases : au-delà, insertions et duplications
+    /// sont refusées. L'ADN des fondateurs fait 452 bases. Défaut : 2000.
+    pub dna_max_length: u32,
 
     /// Durée de vie de référence (taille 1), en ticks. Défaut : 500.
     pub lifespan_base: f64,
@@ -399,11 +417,28 @@ impl Default for CreatureParams {
             kin_distance: 0.15,
             repro_reserve: 0.35,
             birth_overhead: 0.25,
-            mutation_sigma: 0.02,
+            dna_substitution_rate: 0.01,
+            dna_indel_rate: 0.00005,
+            dna_duplication_rate: 0.01,
+            dna_deletion_rate: 0.01,
+            dna_max_length: 2000,
             lifespan_base: 500.0,
             lifespan_size_effect: 0.5,
             lifespan_variation: 0.15,
             mountain_move_cost: 2.5,
+        }
+    }
+}
+
+impl CreatureParams {
+    /// Taux de mutation de l'ADN.
+    pub fn mutation_rates(&self) -> crate::genome::MutationRates {
+        crate::genome::MutationRates {
+            substitution: self.dna_substitution_rate,
+            indel: self.dna_indel_rate,
+            duplication: self.dna_duplication_rate,
+            deletion: self.dna_deletion_rate,
+            max_length: self.dna_max_length as usize,
         }
     }
 }
@@ -557,11 +592,22 @@ impl SimParams {
             (c.climate_tolerance, "climate_tolerance"),
             (c.climate_cost, "climate_cost"),
             (c.birth_overhead, "birth_overhead"),
-            (c.mutation_sigma, "mutation_sigma"),
             (c.lifespan_size_effect, "lifespan_size_effect"),
         ] {
             check(v >= 0.0, &format!("creatures.{name} doit être ≥ 0"))?;
         }
+        for (v, name) in [
+            (c.dna_substitution_rate, "dna_substitution_rate"),
+            (c.dna_indel_rate, "dna_indel_rate"),
+            (c.dna_duplication_rate, "dna_duplication_rate"),
+            (c.dna_deletion_rate, "dna_deletion_rate"),
+        ] {
+            check(unit(v), &format!("creatures.{name} doit être dans [0, 1]"))?;
+        }
+        check(
+            c.dna_max_length >= 64,
+            "creatures.dna_max_length doit être ≥ 64",
+        )?;
         check(
             unit(c.plant_digestion),
             "creatures.plant_digestion doit être dans [0, 1]",

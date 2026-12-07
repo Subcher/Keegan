@@ -197,7 +197,7 @@ pub enum DeathCause {
 }
 
 /// Une créature vivante.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Creature {
     pub id: CreatureId,
     /// Identifiant du parent (`None` pour les créatures initiales).

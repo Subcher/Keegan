@@ -6,9 +6,11 @@ l'historique, qui ne servent qu'à l'analyse, sont des `f32`.
 
 Notations : `u8`, `u16`, `u32`, `u64`, `f32`, `f64` ; `str` = `u32` longueur
 puis octets UTF-8 ; `opt_u32` / `opt_u64` = valeur, ou la valeur maximale du
-type pour « absent » ; `genes` = `GENE_COUNT` × `f64` (8 gènes, dans l'ordre :
-taille, vitesse, vision, régime, température préférée, investissement
-reproductif, agressivité, camouflage ; valeurs normalisées dans `[0, 1]`).
+type pour « absent » ; `genes` = `GENE_COUNT` × `f64` (8 traits exprimés, dans
+l'ordre : taille, vitesse, vision, régime, température préférée, investissement
+reproductif, agressivité, camouflage ; valeurs normalisées dans `[0, 1]`) ;
+`dna` = `u32` nombre de bases `n`, puis `⌈n/4⌉` octets, 4 bases par octet (A = 0,
+C = 1, G = 2, T = 3 ; la première base dans les 2 bits de poids faible).
 
 ## Dossier de run
 
@@ -18,11 +20,11 @@ reproductif, agressivité, camouflage ; valeurs normalisées dans `[0, 1]`).
 | `history.kgh` | historique, complété au fil du run |
 | `export/` | exports CSV et Newick produits par `keegan export` |
 
-## Sauvegarde (`state.kgs`, version 1)
+## Sauvegarde (`state.kgs`, version 2)
 
 ```
 "KGNSAVE\0"              8 octets
-version                  u32 = 1
+version                  u32 = 2
 seed                     u64
 tick                     u64   ticks déjà simulés
 next_id                  u64   prochain identifiant de créature
@@ -37,12 +39,13 @@ capacité                 n × f64
 gene_count               u32 = 8
 créatures                u32 nombre, puis pour chacune :
     id u64, parent opt_u64, birth_tick u64, hex u32, energy f64,
-    age u32, max_age u32, move_points f64, genes, species u32
+    age u32, max_age u32, move_points f64, dna, species u32
 espèces                  (voir « Registre des espèces »)
 ```
 
 La planète et le climat ne sont pas stockés : ils sont régénérés depuis la graine,
-les paramètres et `climate_tick`. Le phénotype est recalculé depuis le génome.
+les paramètres et `climate_tick`. Les traits et le phénotype sont recalculés en
+transcrivant l'ADN. La version 1 (génome à 8 valeurs, avant l'ADN) n'est plus lue.
 
 ### Registre des espèces
 

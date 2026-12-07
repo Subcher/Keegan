@@ -37,7 +37,8 @@ avertissement au premier lancement.
 (barre d'espace), pas à pas, vitesse de 1 à 2 000 ticks/s ou maximale.
 
 - Vue isométrique à angle fixe : glisser pour se déplacer, molette pour zoomer.
-  Un clic sur un individu affiche ses gènes.
+  Un clic sur un individu affiche ses traits, ses gènes et sa séquence d'ADN
+  annotée (promoteurs, codes, codons, stops).
 - Tuiles en prismes (hauteur = altitude), arbres selon le biome et la biomasse.
 - Individus générés à partir du génome : taille → gabarit, vitesse → longueur des
   pattes, vision → yeux, régime → museau et crocs, agressivité → cornes,
@@ -112,9 +113,16 @@ gardent leur défaut) ; `--dump-params` affiche les paramètres effectifs.
   global déclenchable ; la fertilité suit la température.
 - **Plantes** : une biomasse par hexagone, repousse logistique
   `b ← b + r·(b + s·K)·(1 − b/K)`.
-- **Génome** : 8 gènes dans `[0, 1]` — taille, vitesse, vision, régime,
-  température préférée, investissement reproductif, agressivité, camouflage.
-  Reproduction asexuée avec mutation ; âge maximal selon la taille.
+- **Génome** : un ADN (bases A, C, G, T) transcrit à la naissance en 8 traits
+  dans `[0, 1]` — taille, vitesse, vision, régime, température préférée,
+  investissement reproductif, agressivité, camouflage. Un gène = un promoteur
+  `TATAAA` (une erreur tolérée), un code de 4 bases désignant le trait, des
+  codons lus jusqu'à un stop ; l'activité du gène est la somme des poids des
+  codons. Plusieurs copies d'un gène s'additionnent avec saturation
+  (`1 − Π(1 − aᵢ)`), un trait sans gène vaut 0. Reproduction asexuée ; à la
+  copie : substitutions, insertions et délétions (décalage du cadre de lecture),
+  duplication et perte de segments. Voir `crates/keegan-core/src/genome.rs`.
+  Âge maximal selon la taille.
 - **Énergie** : métabolisme `taille^0,75`, entretien `vitesse² × taille`,
   vision, camouflage², inadéquation climatique (la taille protège du froid),
   déplacement. Digestion des plantes `(1 − régime)²`, de la viande `régime²` : un

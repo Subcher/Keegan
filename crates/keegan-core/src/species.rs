@@ -485,9 +485,9 @@ mod tests {
             age: 0,
             max_age: 100,
             move_points: 0.0,
+            phenotype: Phenotype::express(&g, &CreatureParams::default()),
             genome: g,
             species: 0,
-            phenotype: Phenotype::express(&g, &CreatureParams::default()),
         }
     }
 

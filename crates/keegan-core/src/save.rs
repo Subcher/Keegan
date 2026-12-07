@@ -7,7 +7,7 @@
 
 use crate::codec::{DecodeError, Reader, Writer};
 use crate::creature::{Creature, Phenotype};
-use crate::genome::{Genome, GENE_COUNT};
+use crate::genome::{pack_bases, unpack_bases, Genome, GENE_COUNT};
 use crate::params::SimParams;
 use crate::plants::Vegetation;
 use crate::rng::Rng;
@@ -17,7 +17,9 @@ use crate::world::{Counters, World};
 /// Signature d'un fichier de sauvegarde.
 pub const SAVE_MAGIC: &[u8; 8] = b"KGNSAVE\0";
 /// Version du format de sauvegarde.
-pub const SAVE_VERSION: u32 = 1;
+/// Version 2 : génome sous forme d'ADN (la version 1, génome à 8 valeurs, n'est
+/// plus lue).
+pub const SAVE_VERSION: u32 = 2;
 
 const MAX_ITEMS: usize = 50_000_000;
 
@@ -188,7 +190,9 @@ impl World {
             w.u32(c.age);
             w.u32(c.max_age);
             w.f64(c.move_points);
-            write_genes(&mut w, c.genome.genes());
+            let dna = c.genome.dna();
+            w.u32(dna.len() as u32);
+            w.bytes(&pack_bases(dna));
             w.u32(c.species);
         }
         write_species(&mut w, &self.species);
@@ -250,7 +254,9 @@ impl World {
             let age = r.u32()?;
             let max_age = r.u32()?;
             let move_points = r.f64()?;
-            let genome = Genome::from_genes(read_genes(&mut r)?);
+            let n_bases = r.len(MAX_ITEMS)?;
+            let packed = r.take(n_bases.div_ceil(4))?;
+            let genome = Genome::from_dna(unpack_bases(packed, n_bases));
             let species = r.u32()?;
             creatures.push(Creature {
                 id,
@@ -261,9 +267,9 @@ impl World {
                 age,
                 max_age,
                 move_points,
+                phenotype: Phenotype::express(&genome, &params.creatures),
                 genome,
                 species,
-                phenotype: Phenotype::express(&genome, &params.creatures),
             });
         }
         let species = read_species(&mut r)?;

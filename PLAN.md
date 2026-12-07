@@ -64,7 +64,9 @@ Principe : **chaque avantage a un coût**, sinon tout converge vers une seule su
 | prudence/agressivité | meilleure chasse ou meilleure fuite | risque et dépense d'énergie |
 | camouflage | moins souvent repéré (par un prédateur comme par une proie) | coût permanent (pigmentation, comportement) |
 
-Commencer avec 6 ou 7 traits au plus. Le camouflage a été ajouté le 7 décembre 2026 (8 traits au total). Le génome est une structure isolée (taille fixe, copie, mutation, distance entre deux génomes) pour pouvoir le remplacer ou l'étendre plus tard.
+Commencer avec 6 ou 7 traits au plus. Le camouflage a été ajouté le 7 décembre 2026 (8 traits au total). Le génome est une structure isolée (copie, mutation, distance entre deux génomes) pour pouvoir le remplacer ou l'étendre plus tard.
+
+Décision du 7 décembre 2026 : le génome à 8 valeurs est **remplacé par un ADN**. Les traits sont lus par transcription (promoteurs, code du trait, codons, stops) ; les mutations sont des substitutions, des insertions/délétions et des duplications ou pertes de segments ; plusieurs copies d'un gène s'additionnent avec saturation. La distance génétique reste calculée sur les traits exprimés.
 
 ### 4.2 Énergie
 Chaque individu a une réserve d'énergie. À chaque tick il paie : métabolisme de base (fonction de la taille), déplacement (vitesse × taille), perception (vision), inadéquation climatique. Il gagne de l'énergie en mangeant. Énergie à zéro = mort. Mort aussi à l'âge maximal (durée de vie dépendant de la taille, avec un peu de variation).
@@ -75,7 +77,7 @@ Chaque individu a une réserve d'énergie. À chaque tick il paie : métabolisme
 - L'énergie obtenue en mangeant dépend du régime (efficacité).
 
 ### 4.4 Reproduction
-Quand l'énergie dépasse un seuil (lié au trait de reproduction), l'individu donne naissance à un enfant sur un hexagone voisin : coût en énergie pour le parent, transfert d'une partie de sa réserve à l'enfant, mutation de chaque trait (amplitude réglable dans les paramètres). Plafond de population configurable pour protéger les performances.
+Quand l'énergie dépasse un seuil (lié au trait de reproduction), l'individu donne naissance à un enfant sur un hexagone voisin : coût en énergie pour le parent, transfert d'une partie de sa réserve à l'enfant, mutation de l'ADN (taux réglables dans les paramètres). Plafond de population configurable pour protéger les performances.
 
 ### 4.5 Environnement
 - Relief : océan infranchissable, montagnes coûteuses à traverser.
