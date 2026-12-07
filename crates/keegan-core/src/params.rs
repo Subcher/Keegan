@@ -213,7 +213,7 @@ pub struct CreatureParams {
     /// Défaut : 0.8.
     pub plant_digestion: f64,
     /// Efficacité de digestion de la viande d'un carnivore pur. Efficacité réelle :
-    /// `meat_digestion × régime²`. Défaut : 0.7.
+    /// `meat_digestion × régime²`. Défaut : 0.8.
     pub meat_digestion: f64,
     /// Énergie d'une proie en plus de sa réserve, par unité de taille (chair), en E.
     /// Défaut : 8.
@@ -383,7 +383,7 @@ impl Default for CreatureParams {
             size_cold_resistance: 1.0,
             bite_per_size: 3.0,
             plant_digestion: 0.8,
-            meat_digestion: 0.7,
+            meat_digestion: 0.8,
             carcass_per_size: 8.0,
             camouflage_cost: 0.2,
             camouflage_strength: 0.7,

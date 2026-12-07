@@ -63,7 +63,7 @@ pub fn all() -> Vec<Preset> {
         Preset {
             key: "small",
             name: "Petite planète",
-            description: "Carte 64×40 : rapide, mais les carnivores s'y éteignent plus souvent.",
+            description: "Carte 64×40, rapide. Les carnivores, trop peu nombreux, s'y éteignent en général en quelques milliers de ticks.",
             seed: 1,
             params: with(|p| {
                 p.world.width = 64;

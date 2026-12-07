@@ -13,7 +13,7 @@ use keegan_core::{StateHash, World};
 
 const SEED: u64 = 20_261_207;
 const TICKS: u64 = 1_500;
-const EXPECTED_HASH: u64 = 0x1c86_ac87_ccfd_2199;
+const EXPECTED_HASH: u64 = 0x9f2e_87f2_e0b2_8174;
 
 fn reference_params() -> SimParams {
     SimParams {
