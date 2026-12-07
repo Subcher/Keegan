@@ -18,6 +18,10 @@
 // * agressivité → cornes ;
 // * camouflage  → couleur rapprochée de celle du sol où se trouve l'individu.
 //
+// Animations (sans effet sur la simulation) : trot avec rebond, pattes qui se
+// lèvent par paires diagonales, respiration, tête qui regarde autour ou broute
+// (herbivores), queue qui remue, oreilles qui frémissent, clignement des yeux.
+//
 // Repère local : l'individu regarde vers +x, y vers le haut, pieds en y = 0.
 
 import {
@@ -90,6 +94,23 @@ export function morphOf(g: ArrayLike<number>, o: number, out: Morph): Morph {
   return out;
 }
 
+/** Pose du moment d'un individu. */
+export interface Anim {
+  /** Phase du cycle de marche (radians), avance avec la distance parcourue. */
+  phase: number;
+  /** Allure, 0 (immobile) à 1 (en marche). */
+  move: number;
+  /** Temps, en secondes. */
+  time: number;
+  /** Décalage propre à l'individu, pour qu'ils ne bougent pas en cadence. */
+  seed: number;
+}
+
+function smooth(v: number): number {
+  const x = Math.min(1, Math.max(0, v));
+  return x * x * (3 - 2 * x);
+}
+
 interface Part {
   mesh: InstancedMesh;
   /** Instances par individu. */
@@ -125,6 +146,8 @@ export class CreatureMeshes {
   private tail!: Part;
   private belly!: Part;
   private light = new Color();
+  private yawC = 1;
+  private yawS = 0;
 
   constructor() {
     const skin = new MeshLambertMaterial({ flatShading: true });
@@ -200,7 +223,8 @@ export class CreatureMeshes {
   }
 
   /**
-   * Écrit une instance de pièce : transformation T(P) Ry(θ) S(s) T(o) S(q),
+   * Écrit une instance de pièce : transformation T(P) Ry(θ) S(s) T(o) Ry(φ) S(q)
+   * (φ : `yawC`, `yawS`, nul par défaut),
    * composée directement dans le tampon (pas d'objets intermédiaires).
    */
   private put(
@@ -225,17 +249,20 @@ export class CreatureMeshes {
     const sx = s * qx;
     const sy = s * qy;
     const sz = s * qz;
-    e[k] = c * sx;
+    // Rotation propre de la pièce (`yawC`, `yawS`), ajoutée au cap.
+    const lc = c * this.yawC - sn * this.yawS;
+    const ls = sn * this.yawC + c * this.yawS;
+    e[k] = lc * sx;
     e[k + 1] = 0;
-    e[k + 2] = -sn * sx;
+    e[k + 2] = -ls * sx;
     e[k + 3] = 0;
     e[k + 4] = 0;
     e[k + 5] = sy;
     e[k + 6] = 0;
     e[k + 7] = 0;
-    e[k + 8] = sn * sz;
+    e[k + 8] = ls * sz;
     e[k + 9] = 0;
-    e[k + 10] = c * sz;
+    e[k + 10] = lc * sz;
     e[k + 11] = 0;
     e[k + 12] = px + s * (c * ox + sn * oz);
     e[k + 13] = py + s * oy;
@@ -249,51 +276,106 @@ export class CreatureMeshes {
     }
   }
 
-  /** Ajoute un individu. Le corps doit être ajouté dans l'ordre des individus. */
-  addCreature(x: number, y: number, z: number, c: number, sn: number, m: Morph, color: Color) {
+  /**
+   * Ajoute un individu. Le corps doit être ajouté dans l'ordre des individus.
+   * `anim` donne la pose du moment (marche, respiration, broutage…).
+   */
+  addCreature(x: number, y: number, z: number, c: number, sn: number, m: Morph, color: Color, anim: Anim) {
     const s = m.scale;
     const bh = m.bodyHeight;
-    const bodyY = m.leg + bh * 0.8;
+    const mv = anim.move;
+    const ph = anim.phase;
+    const t = anim.time;
+    const sd = anim.seed;
+    // Rebond de la marche (deux appuis par cycle) et respiration au repos.
+    const bob = 0.06 * mv * Math.abs(Math.sin(ph));
+    const breath = 1 + 0.035 * (1 - mv) * Math.sin(t * 2.4 + sd);
+    const bodyY = m.leg + bh * 0.8 + bob;
     const bw = m.bodyWidth;
-    this.put(this.body, x, y, z, c, sn, s, 0, bodyY, 0, m.bodyLen, bh, bw, color);
+    this.put(this.body, x, y, z, c, sn, s, 0, bodyY, 0, m.bodyLen, bh * breath, bw * breath, color);
     // Ventre : sous le corps, plus clair.
     const light = this.light.copy(color).lerp(WHITE, 0.35);
     const b = m.belly;
     this.put(this.belly, x, y, z, c, sn, s, -0.05, bodyY - bh * 0.55, 0, b * 1.6, b, bw * 0.75, light);
-    // Queue : à l'arrière du corps.
+    // Queue : remue, plus vite en marche.
+    const wag = Math.sin(t * (2.5 + 6 * mv) + sd * 3) * (0.25 + 0.2 * mv);
+    this.yawC = Math.cos(wag);
+    this.yawS = Math.sin(wag);
     const tw = 0.05 + 0.03 * (1 - m.tail);
     this.put(this.tail, x, y, z, c, sn, s, -m.bodyLen * 0.88, bodyY + bh * 0.2, 0, m.tail, tw, tw, color);
-    const hx = m.bodyLen * 0.9;
-    const hy = bodyY + bh * 0.55;
+    this.yawC = 1;
+    this.yawS = 0;
+    // Tête : à l'arrêt, un herbivore baisse la tête pour brouter de temps en temps ;
+    // sinon elle regarde un peu à droite et à gauche.
+    const grazeWave = Math.sin(t * 0.45 + sd * 5);
+    const graze = (1 - mv) * (1 - m.diet) * smooth((grazeWave - 0.3) / 0.4);
+    const nod = 0.03 * mv * Math.sin(ph * 2);
+    const hx = m.bodyLen * 0.9 + 0.12 * graze;
+    const hy = bodyY + bh * 0.55 - (bodyY + bh * 0.2) * 0.55 * graze + nod;
+    const look = (1 - graze) * (1 - mv) * 0.35 * Math.sin(t * 0.7 + sd * 11);
+    this.yawC = Math.cos(look);
+    this.yawS = Math.sin(look);
     this.put(this.head, x, y, z, c, sn, s, hx, hy, 0, 0.3, 0.27, 0.27, color);
+    // Pièces de la tête : décalées avec elle (rotation autour de son centre).
+    const hc = this.yawC;
+    const hs = this.yawS;
+    const at = (dx: number, dz: number, out: number[]) => {
+      out[0] = hx + hc * dx + hs * dz;
+      out[1] = -hs * dx + hc * dz;
+    };
+    const q = this.tmp;
     // Museau : court et haut (herbivore) → long et fin (carnivore).
     const snLen = 0.16 + 0.24 * m.diet;
     const snH = 0.18 - 0.06 * m.diet;
-    this.put(this.snout, x, y, z, c, sn, s, hx + 0.2, hy - 0.06, 0, snLen, snH, 0.2 - 0.04 * m.diet, color);
-    const lx = m.bodyLen * 0.55;
-    const legW = 0.1 + 0.05 * (1 - m.diet * 0.3);
-    for (let k = 0; k < 8; k += 2) {
-      this.put(this.leg, x, y, z, c, sn, s, LEG_SIGNS[k] * lx, bodyY, LEG_SIGNS[k + 1] * bw * 0.6, legW, bodyY, legW, color);
-    }
-    // Oreilles : en arrière des cornes.
+    at(0.2, 0, q);
+    this.put(this.snout, x, y, z, c, sn, s, q[0], hy - 0.06, q[1], snLen, snH, 0.2 - 0.04 * m.diet, color);
+    // Oreilles : en arrière des cornes ; un frémissement de temps en temps.
+    const flick = Math.pow(Math.max(0, Math.sin(t * 1.3 + sd * 7)), 24);
     const ew = 0.05 + 0.25 * m.ear;
-    this.put(this.ear, x, y, z, c, sn, s, hx - 0.12, hy + 0.16, 0.16, ew, m.ear, ew * 0.35, color);
-    this.put(this.ear, x, y, z, c, sn, s, hx - 0.12, hy + 0.16, -0.16, ew, m.ear, ew * 0.35, color);
-    this.put(this.eye, x, y, z, c, sn, s, hx + 0.2, hy + 0.1, 0.13, m.eye, m.eye, m.eye, null);
-    this.put(this.eye, x, y, z, c, sn, s, hx + 0.2, hy + 0.1, -0.13, m.eye, m.eye, m.eye, null);
+    const eh = m.ear * (1 - 0.35 * flick);
+    at(-0.12, 0.16, q);
+    this.put(this.ear, x, y, z, c, sn, s, q[0], hy + 0.16, q[1], ew, eh, ew * 0.35, color);
+    at(-0.12, -0.16, q);
+    this.put(this.ear, x, y, z, c, sn, s, q[0], hy + 0.16, q[1], ew, m.ear, ew * 0.35, color);
+    // Yeux : clignement.
+    const blink = Math.sin(t * 0.9 + sd * 13) > 0.985 ? 0.15 : 1;
+    at(0.2, 0.13, q);
+    this.put(this.eye, x, y, z, c, sn, s, q[0], hy + 0.1, q[1], m.eye, m.eye * blink, m.eye, null);
+    at(0.2, -0.13, q);
+    this.put(this.eye, x, y, z, c, sn, s, q[0], hy + 0.1, q[1], m.eye, m.eye * blink, m.eye, null);
     if (m.fang > 0.02) {
       const f = 0.05 + 0.1 * m.fang;
-      const fx = hx + 0.2 + snLen * 0.85;
+      const fx = 0.2 + snLen * 0.85;
       const fy = hy - 0.06 - snH * 0.4;
-      this.put(this.fang, x, y, z, c, sn, s, fx, fy, 0.07, f * 0.35, f, f * 0.35, null);
-      this.put(this.fang, x, y, z, c, sn, s, fx, fy, -0.07, f * 0.35, f, f * 0.35, null);
+      at(fx, 0.07, q);
+      this.put(this.fang, x, y, z, c, sn, s, q[0], fy, q[1], f * 0.35, f, f * 0.35, null);
+      at(fx, -0.07, q);
+      this.put(this.fang, x, y, z, c, sn, s, q[0], fy, q[1], f * 0.35, f, f * 0.35, null);
     }
     if (m.horn > 0.02) {
       const h = 0.1 + 0.3 * m.horn;
-      this.put(this.horn, x, y, z, c, sn, s, hx - 0.05, hy + 0.18, 0.14, h * 0.25, h, h * 0.25, null);
-      this.put(this.horn, x, y, z, c, sn, s, hx - 0.05, hy + 0.18, -0.14, h * 0.25, h, h * 0.25, null);
+      at(-0.05, 0.14, q);
+      this.put(this.horn, x, y, z, c, sn, s, q[0], hy + 0.18, q[1], h * 0.25, h, h * 0.25, null);
+      at(-0.05, -0.14, q);
+      this.put(this.horn, x, y, z, c, sn, s, q[0], hy + 0.18, q[1], h * 0.25, h, h * 0.25, null);
+    }
+    this.yawC = 1;
+    this.yawS = 0;
+    // Pattes : trot, les pattes opposées en diagonale avancent ensemble. Une
+    // patte levée est raccourcie (le pied quitte le sol) et balancée vers l'avant.
+    const lx = m.bodyLen * 0.55;
+    const legW = 0.1 + 0.05 * (1 - m.diet * 0.3);
+    const stride = 0.35 * m.leg * mv;
+    for (let k = 0; k < 4; k++) {
+      const off = k === 0 || k === 3 ? 0 : Math.PI;
+      const swing = Math.sin(ph + off);
+      const lift = Math.max(0, Math.cos(ph + off)) * 0.25 * m.leg * mv;
+      const len = bodyY - lift;
+      this.put(this.leg, x, y, z, c, sn, s, LEG_SIGNS[2 * k] * lx + stride * swing, bodyY, LEG_SIGNS[2 * k + 1] * bw * 0.6, legW, len, legW, color);
     }
   }
+
+  private tmp = [0, 0];
 
   end() {
     for (const p of this.all) {

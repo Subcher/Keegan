@@ -42,7 +42,7 @@ import {
   speciesColor,
   temperatureColor,
 } from "./colors";
-import { CreatureMeshes, Gene, morphOf, type Morph } from "./creatures";
+import { CreatureMeshes, Gene, morphOf, type Anim, type Morph } from "./creatures";
 import { HEX_RADIUS, ROW_HEIGHT, hash32, hexCenter, tileHeight } from "./hex";
 
 export type ColorMode = "natural" | "species" | "biome" | "biomass" | "temperature";
@@ -74,6 +74,13 @@ interface Track {
   ty: number;
   tz: number;
   heading: number;
+  /** Cap affiché, qui tourne progressivement vers `heading`. */
+  shown: number;
+  /** Phase du cycle de marche et allure lissée (0 à 1). */
+  phase: number;
+  move: number;
+  /** Décalage d'animation propre à l'individu. */
+  seed: number;
   seen: number;
 }
 
@@ -389,7 +396,8 @@ export class WorldRenderer {
       let t = this.tracks.get(id);
       if (!t) {
         const heading = ((h >>> 5) % 6283) / 1000;
-        t = { x: tx, y: ty, z: tz, tx, ty, tz, heading, cos: Math.cos(heading), sin: Math.sin(heading), seen: f.seq };
+        const seed = ((h >>> 9) % 1000) / 1000 * 6.283;
+        t = { x: tx, y: ty, z: tz, tx, ty, tz, heading, shown: heading, cos: Math.cos(heading), sin: Math.sin(heading), phase: seed, move: 0, seed, seen: f.seq };
         this.tracks.set(id, t);
       } else {
         const dx = tx - t.tx;
@@ -401,8 +409,6 @@ export class WorldRenderer {
           t.y = ty;
         } else if (dx * dx + dz * dz > 0.04) {
           t.heading = Math.atan2(-dz, dx);
-          t.cos = Math.cos(t.heading);
-          t.sin = Math.sin(t.heading);
         }
         t.tx = tx;
         t.ty = ty;
@@ -436,6 +442,7 @@ export class WorldRenderer {
 
   private morph: Morph = { scale: 0, leg: 0, bodyLen: 0, bodyHeight: 0, eye: 0, diet: 0, fang: 0, horn: 0, bodyWidth: 0, ear: 0, tail: 0, belly: 0 };
   private col = new Color();
+  private anim: Anim = { phase: 0, move: 0, time: 0, seed: 0 };
 
   private drawCreatures(dt: number) {
     const f = this.frame;
@@ -450,13 +457,38 @@ export class WorldRenderer {
     cm.ensure(n);
     cm.begin();
     const k = 1 - Math.exp(-dt * 10);
+    const kMove = 1 - Math.exp(-dt * 6);
+    const kTurn = 1 - Math.exp(-dt * 8);
+    const anim = this.anim;
+    anim.time = performance.now() / 1000;
     const g = f.genes;
     let marked = false;
     for (let i = 0; i < n; i++) {
       const t = this.tracks.get(f.id[i])!;
-      t.x += (t.tx - t.x) * k;
+      const mx = (t.tx - t.x) * k;
+      const mz = (t.tz - t.z) * k;
+      t.x += mx;
       t.y += (t.ty - t.y) * k;
-      t.z += (t.tz - t.z) * k;
+      t.z += mz;
+      // Animation : la phase de marche avance avec la distance parcourue (une
+      // foulée ≈ la longueur du corps), l'allure suit la vitesse affichée.
+      const dist = Math.sqrt(mx * mx + mz * mz);
+      const scale = 0.15 + 0.2 * (g[i * GENE_COUNT + Gene.Size] / 255);
+      t.phase += (dist / (scale * 0.9)) * Math.PI;
+      const speed = dt > 0 ? dist / dt : 0;
+      t.move += (Math.min(1, speed / 0.25) - t.move) * kMove;
+      // Virage progressif vers le cap.
+      let dh = t.heading - t.shown;
+      if (dh > Math.PI) dh -= 2 * Math.PI;
+      else if (dh < -Math.PI) dh += 2 * Math.PI;
+      if (Math.abs(dh) > 1e-3) {
+        t.shown += dh * kTurn;
+        t.cos = Math.cos(t.shown);
+        t.sin = Math.sin(t.shown);
+      }
+      anim.phase = t.phase;
+      anim.move = t.move;
+      anim.seed = t.seed;
       const o = i * GENE_COUNT;
       morphOf(g, o, this.morph);
       const hex = f.hex[i];
@@ -472,7 +504,7 @@ export class WorldRenderer {
         col.g += (tc[hex * 3 + 1] - col.g) * w;
         col.b += (tc[hex * 3 + 2] - col.b) * w;
       }
-      cm.addCreature(t.x, t.y, t.z, t.cos, t.sin, this.morph, this.col);
+      cm.addCreature(t.x, t.y, t.z, t.cos, t.sin, this.morph, this.col, anim);
       if (f.id[i] === this.selectedId) {
         this.marker.position.set(t.x, t.y + 0.02, t.z);
         marked = true;

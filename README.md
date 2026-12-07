@@ -45,7 +45,8 @@ avertissement au premier lancement.
   silhouette trapue à petites oreilles et queue courte (froid) ou élancée à grandes
   oreilles et longue queue (chaud), investissement reproductif → ventre plus ou
   moins gros, agressivité → cornes, camouflage → couleur rapprochée de celle du
-  sol.
+  sol. Petites animations : trot, respiration, broutage, regard, queue, oreilles,
+  clignement des yeux, virages progressifs.
 - Couleurs : naturel, espèces, biomes, biomasse, température.
 - Panneaux : statistiques en direct, espèces vivantes, **événements**
   (changement de température global, catastrophe), **enregistrement** (dossier de
