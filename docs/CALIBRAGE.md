@@ -60,17 +60,30 @@ choisis pour que les petits effets donnent à peu près la même dérive qu'avan
 mutation à gros effet (plus de 0,3 sur un trait). Il s'agit surtout de pertes de
 gènes, qui ramènent le trait à 0.
 
-Validation longue, carte par défaut, 6 graines × 200 000 ticks, sans changer les
-autres paramètres :
+Première validation longue (carte par défaut, 6 graines × 200 000 ticks, autres
+paramètres inchangés) : carnivores éteints avant 20 000 ticks avec la graine 3,
+et éteints puis réapparus avec la graine 5. Cause : une seule perte du gène
+d'agressivité rend une proie prudente au maximum. Elle fuit toujours, et les
+attaques contre elle réussissent 15 points moins souvent. Les herbivores
+s'adaptaient en une centaine de ticks, trop vite pour les carnivores.
 
-| Graine | Carnivores | Espèces vivantes |
+Variantes testées sur 30 000 à 40 000 ticks : `meat_digestion` 0,9, `hunt_base`
+0,32, `carcass_per_size` 10 et `dna_substitution_rate` 0,005 ne sauvent pas les
+deux graines. `hunt_temperament_weight` 0 les sauve, mais l'agressivité ne sert
+alors plus à la chasse. Retenu : **`hunt_temperament_weight` 0,3 → 0,08**.
+
+Validation avec ce réglage :
+
+| Graine | Carnivores à 20k / 100k / 200k ticks | Espèces vivantes |
 |---|---|---|
-| 1 | présents jusqu'au bout | 12 à 17 |
-| 2 | présents jusqu'au bout | 9 à 13 |
-| 3 | **éteints avant 20 000 ticks** | 5 à 7 |
-| 4 | présents jusqu'au bout | 11 à 17 |
-| 5 | éteints vers 120 000 ticks, **réapparus** à partir d'herbivores | 9 à 18 |
-| 6 | présents jusqu'au bout | 10 à 16 |
+| 1 | 246 / 165 / 189 | 12 à 15 |
+| 2 | 226 / 136 / 208 | 7 à 12 |
+| 3 | 293 / 216 / 161 | 10 à 18 |
+| 4 | 158 / 194 / 261 | 11 à 21 |
+| 5 | 76 / 125 / 128 | 8 à 15 |
+| 6 | 243 / 254 / 282 | 11 à 15 |
+
+Les carnivores tiennent jusqu'à 200 000 ticks sur les 6 graines.
 
 Effets observés par rapport à l'ancien génome :
 
@@ -79,7 +92,7 @@ Effets observés par rapport à l'ancien génome :
 - distributions de traits **bimodales** (camouflage, agressivité, régime) ;
 - investissement reproductif au minimum : beaucoup de petits, vie courte, environ
   3 fois plus de naissances ;
-- le régime carnivore peut réapparaître (graine 5).
+- le régime carnivore peut réapparaître par mutation chez des herbivores.
 
 Le diagnostic des effets de mutation se lance avec
 `cargo test -p keegan-core effets -- --ignored --nocapture`.
