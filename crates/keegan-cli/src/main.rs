@@ -292,15 +292,7 @@ fn export_run(args: &[String]) -> Result<(), String> {
     };
     let h = load_history(dir).map_err(|e| format!("lecture de l'historique : {e}"))?;
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    let end = h.samples.last().map_or(0, |s| s.tick);
-    let files = [
-        ("global.csv", export::global_csv(&h)),
-        ("species_series.csv", export::species_series_csv(&h)),
-        ("trait_histograms.csv", export::trait_histograms_csv(&h)),
-        ("species_tree.csv", export::species_tree_csv(&h.species)),
-        ("events.csv", export::events_csv(&h.species)),
-        ("tree.nwk", export::newick(&h.species, end)),
-    ];
+    let files = export::all_files(&h);
     for (name, content) in files {
         let path = out.join(name);
         std::fs::write(&path, content).map_err(|e| format!("{} : {e}", path.display()))?;

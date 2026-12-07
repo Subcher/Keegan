@@ -144,6 +144,19 @@ pub fn events_csv(reg: &SpeciesRegistry) -> String {
     out
 }
 
+/// Tous les fichiers d'export d'une histoire : (nom de fichier, contenu).
+pub fn all_files(h: &History) -> Vec<(&'static str, String)> {
+    let end = h.samples.last().map_or(0, |s| s.tick);
+    vec![
+        ("global.csv", global_csv(h)),
+        ("species_series.csv", species_series_csv(h)),
+        ("trait_histograms.csv", trait_histograms_csv(h)),
+        ("species_tree.csv", species_tree_csv(&h.species)),
+        ("events.csv", events_csv(&h.species)),
+        ("tree.nwk", newick(&h.species, end)),
+    ]
+}
+
 /// Arbre phylogénétique au format Newick. Chaque espèce est un nœud nommé `sp<id>` ;
 /// la longueur de branche est la durée de vie de l'espèce, en ticks (jusqu'à
 /// `end_tick` pour les espèces vivantes). Les espèces fondatrices sont réunies sous
