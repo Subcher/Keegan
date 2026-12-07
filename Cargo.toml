@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/keegan-core", "crates/keegan-cli"]
+members = ["crates/keegan-core", "crates/keegan-cli", "crates/keegan-view"]
+exclude = ["app/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

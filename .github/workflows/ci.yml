@@ -26,3 +26,34 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo test --workspace
+
+  app:
+    name: interface + Tauri (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Dépendances de l'interface
+        working-directory: app
+        run: npm ci
+      - name: Vérification des types et construction de l'interface
+        working-directory: app
+        run: npm run build
+      - name: Bibliothèques système de la webview
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
+      - name: Installer la chaîne Rust épinglée
+        run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Formatage et Clippy de l'application
+        working-directory: app/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy -- -D warnings
