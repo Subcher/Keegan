@@ -49,7 +49,14 @@ fn check_herbivores(seed: u64, wrap_x: bool) {
             s.population,
             s.tick
         );
-        assert_eq!(s.carnivores, 0);
+        // Le régime carnivore peut réapparaître par mutation de l'ADN, mais reste
+        // marginal sans population de proies établie pour lui.
+        assert!(
+            s.carnivores * 20 <= s.population,
+            "graine {seed} : {} carnivores sur {}",
+            s.carnivores,
+            s.population
+        );
         if checkpoint > 12 {
             late.push(s.population as f64);
         }

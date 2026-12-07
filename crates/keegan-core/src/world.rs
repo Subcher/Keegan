@@ -806,6 +806,8 @@ mod tests {
         p.creatures.lifespan_base = 20.0;
         p.creatures.lifespan_variation = 0.0;
         p.creatures.lifespan_size_effect = 0.0;
+        // Sans carnivores : aucun fondateur n'est mangé avant sa mort naturelle.
+        p.creatures.initial_carnivore_fraction = 0.0;
         let mut w = World::new(5, p).unwrap();
         w.run(21);
         assert!(w.creatures().iter().all(|c| c.parent.is_some()));

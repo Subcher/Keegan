@@ -238,7 +238,9 @@ pub struct CreatureParams {
     /// succès : une proie plus rapide s'échappe plus souvent. Défaut : 0.5.
     pub hunt_speed_weight: f64,
     /// Effet de l'agressivité du chasseur et de la prudence de la proie sur le succès
-    /// (± autour de 0.5). Défaut : 0.3.
+    /// (± autour de 0.5). Abaissé de 0.3 à 0.08 avec le génome ADN : une seule perte
+    /// du gène d'agressivité rend une proie prudente au maximum, et les carnivores
+    /// ne suivaient plus (voir docs/CALIBRAGE.md). Défaut : 0.08.
     pub hunt_temperament_weight: f64,
     /// Bornes de la probabilité de succès d'une attaque. Défaut : 0.02 et 0.9.
     pub hunt_success_min: f64,
@@ -409,7 +411,7 @@ impl Default for CreatureParams {
             hunt_base: 0.28,
             hunt_size_weight: 0.6,
             hunt_speed_weight: 0.5,
-            hunt_temperament_weight: 0.3,
+            hunt_temperament_weight: 0.08,
             hunt_success_min: 0.02,
             hunt_success_max: 0.9,
             attack_cost: 0.4,
