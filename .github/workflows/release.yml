@@ -1,0 +1,70 @@
+name: Installateurs
+
+# Construit les installateurs de l'application sur les trois systèmes.
+# - Lancement manuel (onglet Actions) : installateurs disponibles en artefacts.
+# - Étiquette « v* » poussée : brouillon de version GitHub avec les installateurs.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux (deb, rpm, AppImage)
+            os: ubuntu-22.04
+          - name: macOS (dmg, app)
+            os: macos-latest
+          - name: Windows (msi, nsis)
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Bibliothèques système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: Installer la chaîne Rust épinglée
+        run: rustup toolchain install 1.97.0 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Dépendances de l'interface
+        working-directory: app
+        run: npm ci
+      - name: Construction des installateurs
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          tauriScript: npm run tauri
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Keegan {0}', github.ref_name) || '' }}
+          releaseDraft: true
+      - name: Artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: keegan-${{ runner.os }}
+          path: |
+            app/src-tauri/target/release/bundle/**/*.deb
+            app/src-tauri/target/release/bundle/**/*.rpm
+            app/src-tauri/target/release/bundle/**/*.AppImage
+            app/src-tauri/target/release/bundle/**/*.dmg
+            app/src-tauri/target/release/bundle/**/*.msi
+            app/src-tauri/target/release/bundle/**/*.exe
+          if-no-files-found: warn

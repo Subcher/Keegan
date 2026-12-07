@@ -24,6 +24,8 @@ export function Viewport({ sim, mode, selectedId, onPick, onRenderer }: Props) {
     renderer.current = r;
     r.onPick = (p) => pickRef.current(p);
     onRenderer?.(r);
+    // Accès pour les mesures automatisées (tests de performance du rendu).
+    (window as unknown as { __keeganRenderer?: WorldRenderer }).__keeganRenderer = r;
     let planet: PlanetData | null = null;
     const unsub = sim.subscribe((f, p) => {
       if (p !== planet) {

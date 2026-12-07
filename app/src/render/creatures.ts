@@ -74,7 +74,13 @@ interface Part {
   /** Instances par individu. */
   per: number;
   tinted: boolean;
+  /** Instances écrites depuis `begin()`. */
+  count: number;
+  m: Float32Array;
+  c: Float32Array | null;
 }
+
+const LEG_SIGNS = [1, 1, 1, -1, -1, 1, -1, -1];
 
 function prep(g: BufferGeometry): BufferGeometry {
   g.computeVertexNormals();
@@ -84,8 +90,15 @@ function prep(g: BufferGeometry): BufferGeometry {
 export class CreatureMeshes {
   readonly group = new Object3D();
   private parts: Record<string, Part> = {};
+  private all: Part[] = [];
   private capacity = 0;
-  private counts: Record<string, number> = {};
+  private body!: Part;
+  private head!: Part;
+  private snout!: Part;
+  private leg!: Part;
+  private eye!: Part;
+  private fang!: Part;
+  private horn!: Part;
 
   constructor() {
     const skin = new MeshLambertMaterial({ flatShading: true });
@@ -106,13 +119,16 @@ export class CreatureMeshes {
     this.add("eye", eye, dark, 2, false);
     this.add("fang", fang, ivory, 2, false);
     this.add("horn", horn, ivory, 2, false);
+    const p = this.parts;
+    [this.body, this.head, this.snout, this.leg, this.eye, this.fang, this.horn] = [p.body, p.head, p.snout, p.leg, p.eye, p.fang, p.horn];
+    this.all = Object.values(p);
     this.ensure(1024);
   }
 
   private add(name: string, g: BufferGeometry, m: Material, per: number, tinted: boolean) {
     const mesh = new InstancedMesh(g, m, 1);
     mesh.frustumCulled = false;
-    this.parts[name] = { mesh, per, tinted };
+    this.parts[name] = { mesh, per, tinted, count: 0, m: new Float32Array(0), c: null };
   }
 
   /** Corps : InstancedMesh dont l'instance i est l'individu i (sélection). */
@@ -138,12 +154,14 @@ export class CreatureMeshes {
       old.dispose();
       this.group.add(mesh);
       p.mesh = mesh;
+      p.m = mesh.instanceMatrix.array as Float32Array;
+      p.c = mesh.instanceColor ? (mesh.instanceColor.array as Float32Array) : null;
     }
     this.capacity = cap;
   }
 
   begin() {
-    for (const k of Object.keys(this.parts)) this.counts[k] = 0;
+    for (const p of this.all) p.count = 0;
   }
 
   /**
@@ -151,7 +169,7 @@ export class CreatureMeshes {
    * composée directement dans le tampon (pas d'objets intermédiaires).
    */
   private put(
-    name: string,
+    p: Part,
     px: number,
     py: number,
     pz: number,
@@ -166,9 +184,8 @@ export class CreatureMeshes {
     qz: number,
     color: Color | null,
   ) {
-    const p = this.parts[name];
-    const i = this.counts[name]++;
-    const e = p.mesh.instanceMatrix.array as Float32Array;
+    const i = p.count++;
+    const e = p.m;
     const k = i * 16;
     const sx = s * qx;
     const sy = s * qy;
@@ -189,8 +206,8 @@ export class CreatureMeshes {
     e[k + 13] = py + s * oy;
     e[k + 14] = pz + s * (-sn * ox + c * oz);
     e[k + 15] = 1;
-    if (color && p.mesh.instanceColor) {
-      const a = p.mesh.instanceColor.array as Float32Array;
+    const a = p.c;
+    if (color && a) {
       a[i * 3] = color.r;
       a[i * 3 + 1] = color.g;
       a[i * 3 + 2] = color.b;
@@ -198,52 +215,42 @@ export class CreatureMeshes {
   }
 
   /** Ajoute un individu. Le corps doit être ajouté dans l'ordre des individus. */
-  addCreature(x: number, y: number, z: number, heading: number, m: Morph, color: Color) {
-    const c = Math.cos(heading);
-    const sn = Math.sin(heading);
+  addCreature(x: number, y: number, z: number, c: number, sn: number, m: Morph, color: Color) {
     const s = m.scale;
-    const L = m.leg;
     const bh = m.bodyHeight;
-    const bodyY = L + bh * 0.8;
-    this.put("body", x, y, z, c, sn, s, 0, bodyY, 0, m.bodyLen, bh, 0.42, color);
+    const bodyY = m.leg + bh * 0.8;
+    this.put(this.body, x, y, z, c, sn, s, 0, bodyY, 0, m.bodyLen, bh, 0.42, color);
     const hx = m.bodyLen * 0.9;
     const hy = bodyY + bh * 0.55;
-    this.put("head", x, y, z, c, sn, s, hx, hy, 0, 0.3, 0.27, 0.27, color);
+    this.put(this.head, x, y, z, c, sn, s, hx, hy, 0, 0.3, 0.27, 0.27, color);
     // Museau : court et haut (herbivore) → long et fin (carnivore).
     const snLen = 0.16 + 0.24 * m.diet;
     const snH = 0.18 - 0.06 * m.diet;
-    this.put("snout", x, y, z, c, sn, s, hx + 0.2, hy - 0.06, 0, snLen, snH, 0.2 - 0.04 * m.diet, color);
+    this.put(this.snout, x, y, z, c, sn, s, hx + 0.2, hy - 0.06, 0, snLen, snH, 0.2 - 0.04 * m.diet, color);
     const lx = m.bodyLen * 0.55;
-    const lz = 0.24;
     const legW = 0.1 + 0.05 * (1 - m.diet * 0.3);
-    for (const [ax, az] of [
-      [lx, lz],
-      [lx, -lz],
-      [-lx, lz],
-      [-lx, -lz],
-    ]) {
-      this.put("leg", x, y, z, c, sn, s, ax, bodyY, az, legW, bodyY, legW, color);
+    for (let k = 0; k < 8; k += 2) {
+      this.put(this.leg, x, y, z, c, sn, s, LEG_SIGNS[k] * lx, bodyY, LEG_SIGNS[k + 1] * 0.24, legW, bodyY, legW, color);
     }
-    for (const ez of [0.13, -0.13]) {
-      this.put("eye", x, y, z, c, sn, s, hx + 0.2, hy + 0.1, ez, m.eye, m.eye, m.eye, null);
-    }
+    this.put(this.eye, x, y, z, c, sn, s, hx + 0.2, hy + 0.1, 0.13, m.eye, m.eye, m.eye, null);
+    this.put(this.eye, x, y, z, c, sn, s, hx + 0.2, hy + 0.1, -0.13, m.eye, m.eye, m.eye, null);
     if (m.fang > 0.02) {
       const f = 0.05 + 0.1 * m.fang;
-      for (const fz of [0.07, -0.07]) {
-        this.put("fang", x, y, z, c, sn, s, hx + 0.2 + snLen * 0.85, hy - 0.06 - snH * 0.4, fz, f * 0.35, f, f * 0.35, null);
-      }
+      const fx = hx + 0.2 + snLen * 0.85;
+      const fy = hy - 0.06 - snH * 0.4;
+      this.put(this.fang, x, y, z, c, sn, s, fx, fy, 0.07, f * 0.35, f, f * 0.35, null);
+      this.put(this.fang, x, y, z, c, sn, s, fx, fy, -0.07, f * 0.35, f, f * 0.35, null);
     }
     if (m.horn > 0.02) {
       const h = 0.1 + 0.3 * m.horn;
-      for (const hz of [0.14, -0.14]) {
-        this.put("horn", x, y, z, c, sn, s, hx - 0.05, hy + 0.18, hz, h * 0.25, h, h * 0.25, null);
-      }
+      this.put(this.horn, x, y, z, c, sn, s, hx - 0.05, hy + 0.18, 0.14, h * 0.25, h, h * 0.25, null);
+      this.put(this.horn, x, y, z, c, sn, s, hx - 0.05, hy + 0.18, -0.14, h * 0.25, h, h * 0.25, null);
     }
   }
 
   end() {
-    for (const [name, p] of Object.entries(this.parts)) {
-      p.mesh.count = this.counts[name];
+    for (const p of this.all) {
+      p.mesh.count = p.count;
       p.mesh.instanceMatrix.needsUpdate = true;
       if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
     }

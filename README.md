@@ -1,84 +1,172 @@
 # Keegan
 
-Simulation d'écologie évolutive : des espèces émergent et évoluent sur une
-planète hexagonale générée. Le calcul est local et strictement déterministe
-(même graine + mêmes paramètres = même histoire, sur tous les OS).
+Simulation d'écologie évolutive. Sur une planète hexagonale générée, des
+animaux mangent, chassent, fuient, se reproduisent avec mutation et meurent ;
+des espèces émergent, se séparent et s'éteignent sous l'effet de la sélection
+naturelle, de la prédation et du climat.
+
+- **Déterministe** : même graine + mêmes paramètres = même histoire, au bit près,
+  sur Linux, macOS et Windows (vérifié en CI).
+- **Application de bureau** (Tauri) : rendu 3D low poly en vue isométrique,
+  individus modelés d'après leur génome, analyse et comparaison de runs.
+- **Ligne de commande** : runs longs, enregistrement, reprise, export CSV et
+  Newick.
 
 Le plan de développement de référence est dans [PLAN.md](PLAN.md).
 
-## Organisation
+## Installer
 
-- `crates/keegan-core` : moteur de simulation (bibliothèque, sans aucune dépendance).
-- `crates/keegan-cli` : exécutable `keegan` qui lance un run et affiche des statistiques.
-- `app/` : application Tauri (à partir de l'étape 4).
+Les installateurs (Linux `.deb`, `.rpm`, `.AppImage` ; macOS `.dmg` ; Windows
+`.msi` et `.exe`) sont construits par le workflow GitHub Actions
+**Installateurs** (`.github/workflows/release.yml`) :
 
-### Modules du moteur
+- lancé à la main depuis l'onglet *Actions* : installateurs téléchargeables dans
+  les artefacts du run ;
+- lancé par une étiquette `v*` (par exemple `v0.1.0`) : brouillon de version
+  GitHub avec les installateurs attachés.
 
-| Module | Rôle |
-|---|---|
-| `rng` | xoshiro256** initialisé par SplitMix64, état explicite |
-| `hash` | hash FNV-1a de l'état (test de déterminisme) |
-| `hex` | grille pointy-top, coordonnées axiales, stockage plat, bouclage horizontal |
-| `noise` | bruit de valeurs fractal, périodique en x |
-| `params` | tous les paramètres, documentés (unité, défaut, effet) |
-| `planet`, `biome` | relief, climat, fertilité, biomes |
-| `plants` | biomasse par hexagone, repousse logistique |
-| `genome` | génome de taille fixe : copie, mutation, distance |
-| `creature` | phénotype (expression du génome) et bilan énergétique |
-| `behavior` | perception, action, interface `DecisionPolicy` et règles simples |
-| `world` | état complet et boucle de simulation |
-| `stats` | statistiques instantanées |
+Les installateurs ne sont pas signés : macOS et Windows affichent un
+avertissement au premier lancement.
 
-## Lancer un run
+## L'application
+
+![Vue de simulation : planète en vue isométrique, individus et panneau de statistiques](docs/capture.jpg)
+
+**Simulation** : *Nouvelle planète…* (préréglages, graine, taille, climat, et
+éditeur de tous les paramètres avec leur documentation), lecture / pause
+(barre d'espace), pas à pas, vitesse de 1 à 2 000 ticks/s ou maximale.
+
+- Vue isométrique à angle fixe : glisser pour se déplacer, molette pour zoomer.
+  Un clic sur un individu affiche ses gènes.
+- Tuiles en prismes (hauteur = altitude), arbres selon le biome et la biomasse.
+- Individus générés à partir du génome : taille → gabarit, vitesse → longueur des
+  pattes, vision → yeux, régime → museau et crocs, agressivité → cornes,
+  camouflage → couleur rapprochée de celle du sol.
+- Couleurs : naturel, espèces, biomes, biomasse, température.
+- Panneaux : statistiques en direct, espèces vivantes, **événements**
+  (changement de température global, catastrophe), **enregistrement** (dossier de
+  run, réouverture d'un run).
+
+**Analyse** : ouvre un dossier de run (même pendant l'enregistrement) :
+population par espèce ou par régime, arbre phylogénétique interactif,
+distribution de chaque gène au cours du temps, climat et végétation, cartes de
+densité et de biomasse avec curseur temporel, liste des événements, export CSV +
+Newick.
+
+**Comparaison** : jusqu'à 4 runs enregistrés superposés (population, régimes,
+espèces, biomasse, température, prédation, gène moyen) et tableau des paramètres
+qui les distinguent.
+
+### Dans un navigateur
+
+Sans webview (ou pour le développement), `keegan-serve` sert l'interface et la
+même API en HTTP local :
+
+```bash
+cd app && npm ci && npm run build && cd ..
+```
+
+```bash
+cargo run --release -p keegan-view --bin keegan-serve -- --static app/dist
+```
+
+puis ouvrir <http://127.0.0.1:7878/>. Les chemins de dossiers (enregistrement,
+ouverture) sont alors ceux de la machine qui exécute le serveur.
+
+## Ligne de commande
 
 ```bash
 cargo run --release -p keegan-cli -- --seed 1 --ticks 20000 --report-every 1000
 ```
 
 ```bash
+cargo run --release -p keegan-cli -- --seed 1 --ticks 200000 --out runs/r1
+```
+
+```bash
+cargo run --release -p keegan-cli -- --resume runs/r1 --ticks 400000
+```
+
+```bash
+cargo run --release -p keegan-cli -- export runs/r1
+```
+
+```bash
 cargo run --release -p keegan-cli -- --help
 ```
 
-Le CLI affiche la planète (part de terre, biomes), puis une ligne de
-statistiques par intervalle : effectif, naissances et morts (faim, vieillesse),
-biomasse en pourcentage de la capacité, énergie moyenne, et moyenne ± écart-type
-de chaque trait en valeurs physiques. Il termine par le hash de l'état final.
+`--out` enregistre le run (sauvegarde complète tous les `--save-every` ticks,
+historique échantillonné tous les `--sample-every` ticks) ; `--resume` le
+reprend exactement là où il s'était arrêté ; `export` écrit `global.csv`,
+`species_series.csv`, `trait_histograms.csv`, `species_tree.csv`, `events.csv` et
+`tree.nwk`. `--params FICHIER` charge des paramètres JSON (les champs absents
+gardent leur défaut) ; `--dump-params` affiche les paramètres effectifs.
 
-## Modèle (étape 1)
+## Modèle
 
-- **Planète** : relief par bruit fractal, niveau de la mer fixé par la fraction
-  d'océan, montagnes au-dessus d'une altitude seuil ; température selon la
-  latitude et l'altitude ; humidité selon la distance à l'océan et un bruit ;
-  fertilité selon température, humidité et altitude. L'océan est infranchissable,
-  la montagne coûte plus de points de mouvement et d'énergie.
-- **Plantes** : `b ← b + r·(b + s·K)·(1 − b/K)` sur chaque hexagone, `K` proportionnel
-  à la fertilité.
-- **Herbivores** : cinq gènes normalisés (taille, vitesse, vision, investissement
-  reproductif, température préférée). Coût par tick : métabolisme de base
-  (taille^0,75), entretien musculaire (vitesse × taille), vision, écart au climat
-  préféré ; coût par hexagone parcouru (taille × terrain). La vitesse donne des
-  points de mouvement par tick. Reproduction asexuée au-dessus d'un seuil
-  d'énergie, enfant muté sur un hexagone voisin. Mort de faim ou de vieillesse.
-- **Comportement** : aller vers l'hexagone visible qui offre le plus de nourriture
-  par occupant (corrigé de la distance), sinon errer ; derrière l'interface
-  `DecisionPolicy`, remplaçable plus tard.
+- **Planète** : grille d'hexagones (sommet pointu, coordonnées axiales, bouclage
+  horizontal facultatif) ; relief par bruit fractal, océan infranchissable,
+  montagnes coûteuses ; température selon latitude et altitude, humidité selon la
+  distance à l'océan, fertilité et biomes qui en découlent.
+- **Climat** : fixe, saisonnier (hémisphères opposés) ou dérivant, plus un écart
+  global déclenchable ; la fertilité suit la température.
+- **Plantes** : une biomasse par hexagone, repousse logistique
+  `b ← b + r·(b + s·K)·(1 − b/K)`.
+- **Génome** : 8 gènes dans `[0, 1]` — taille, vitesse, vision, régime,
+  température préférée, investissement reproductif, agressivité, camouflage.
+  Reproduction asexuée avec mutation ; âge maximal selon la taille.
+- **Énergie** : métabolisme `taille^0,75`, entretien `vitesse² × taille`,
+  vision, camouflage², inadéquation climatique (la taille protège du froid),
+  déplacement. Digestion des plantes `(1 − régime)²`, de la viande `régime²` : un
+  généraliste digère mal les deux.
+- **Comportement** (règles derrière l'interface `DecisionPolicy`) : fuir une
+  menace repérée (probabilité = prudence), aller vers la meilleure nourriture
+  visible, chasser quand on a faim, sinon errer. Le camouflage réduit la
+  probabilité d'être repéré, par un prédateur comme par une proie.
+- **Espèces** : recensement périodique, rattachement au centroïde de génome le
+  plus proche sous un seuil ; un groupe divergent persistant devient une espèce
+  fille (scission) ; arbre phylogénétique et événements.
+
+Chaque paramètre est documenté (nom, unité, défaut, effet) dans
+`crates/keegan-core/src/params.rs` ; l'application affiche cette même
+documentation, et un test vérifie que les défauts écrits sont les vrais.
+
+## Organisation
+
+| Dossier | Rôle |
+|---|---|
+| `crates/keegan-core` | moteur de simulation (dépend seulement de serde) |
+| `crates/keegan-cli` | exécutable `keegan` |
+| `crates/keegan-view` | fil de simulation, instantanés binaires, API de l'interface, `keegan-serve` |
+| `app/` | interface React + TypeScript + three.js (Vite) |
+| `app/src-tauri` | application Tauri 2 (hors de l'espace de travail Cargo) |
+| `docs/` | [formats](docs/FORMATS.md), [calibrage](docs/CALIBRAGE.md), [performance](docs/PERFORMANCE.md) |
 
 ## Déterminisme
 
-Règles (section 3 du plan) : un seul thread de simulation, générateur maison,
-aucune `HashMap`, flottants limités à `+ − × ÷` et `sqrt`, bruit écrit dans le
-projet. Deux tests y veillent :
+Un seul fil de simulation, générateur maison (xoshiro256**), aucune
+`HashMap`/`HashSet`, flottants limités à `+ − × ÷` et `sqrt`, bruit écrit dans le
+projet. Tests :
 
-- `crates/keegan-core/tests/determinism.rs` compare le hash de l'état après un run
-  de référence à une valeur enregistrée, dans la CI sur Linux, macOS et Windows.
-  Si le modèle change volontairement, mettre à jour `EXPECTED_HASH` avec la valeur
-  affichée par l'échec et le dire dans le message de commit.
-- `crates/keegan-core/tests/forbidden.rs` refuse les fonctions et types interdits
-  dans le code du moteur.
+- `tests/determinism.rs` : hash de l'état après un run de référence, comparé à
+  une valeur enregistrée, en CI sur les trois OS. Si le modèle change
+  volontairement, mettre à jour `EXPECTED_HASH` et le dire dans le commit.
+- `tests/save_load.rs` : sauvegarder, recharger et continuer donne exactement le
+  même état qu'un run ininterrompu.
+- `tests/forbidden.rs` : refuse les fonctions et types interdits dans le moteur.
 
-## Compiler et tester
+Le fil de l'interface ne change rien au calcul (test dans `keegan-view`).
 
-La version de Rust est épinglée dans `rust-toolchain.toml`.
+## Développer
+
+Prérequis : Rust (version épinglée dans `rust-toolchain.toml`), Node.js 22 et,
+sous Linux, les bibliothèques de la webview :
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev
+```
+
+Moteur, CLI et pont :
 
 ```bash
 cargo test --workspace
@@ -91,3 +179,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```bash
 cargo fmt --all --check
 ```
+
+Interface et application :
+
+```bash
+cd app && npm ci
+```
+
+```bash
+npm run tauri dev
+```
+
+```bash
+npm run tauri build
+```
+
+La CI (`.github/workflows/ci.yml`) exécute fmt, clippy et les tests sur Linux,
+macOS et Windows, puis construit l'interface et vérifie l'application Tauri.

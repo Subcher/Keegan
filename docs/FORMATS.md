@@ -105,3 +105,35 @@ biomasse `n × u16` (fraction de `max_biomass`, × 65 535).
 | `species_tree.csv` | espèce : parent, apparition, extinction, centroïde |
 | `events.csv` | événement : fondation, scission, extinction |
 | `tree.nwk` | arbre Newick, branches en ticks |
+
+## Interface : API et messages binaires (`keegan-view`)
+
+L'interface (application Tauri ou navigateur avec `keegan-serve`) passe par un
+seul point d'entrée : `call(nom, arguments JSON) → octets`. La liste des appels
+est en tête de `crates/keegan-view/src/api.rs`. Les réponses structurées sont du
+JSON UTF-8 ; les données volumineuses sont binaires, petit-boutistes :
+
+**Planète `KGP1`** (une fois par monde) : `"KGP1"`, génération `u32`, largeur
+`u32`, hauteur `u32`, bouclage `u8`, biomasse maximale `f32`, puis par hexagone :
+terrain `u8` (0 océan, 1 plaine, 2 montagne), biome `u8`, altitude `i16`
+(× 1/32767).
+
+**Image `KGF1`** (~30 par seconde) : précédée, dans la réponse de `frame`, d'un
+numéro d'image `u64`. `"KGF1"`, génération `u32`, tick `u64`, effectifs
+(population, herbivores, omnivores, carnivores, espèces vivantes : `u32`),
+biomasse, capacité, température moyenne, facteur saisonnier, écart global
+(`f32`), compteurs (naissances, morts de faim, de vieillesse, par prédation, par
+catastrophe, attaques : `u64`), puis :
+
+- `n_hex u32`, biomasse `u8 × n` (fraction de la biomasse maximale × 255),
+  température `i8 × n` (°C) ;
+- `n_espèces u32`, par espèce vivante : id `u32`, mère `u32` (`u32::MAX` sinon),
+  effectif `u32`, gènes moyens `8 × u8` ;
+- `n_individus u32`, par individu (21 octets) : hexagone `u32`, espèce `u32`,
+  id `u32` (32 bits bas), gènes `8 × u8` (× 1/255), énergie `u8` (fraction de la
+  réserve × 255).
+
+**Carte d'historique `KGM1`** : `"KGM1"`, tick `u64`, `n u32`, densité `u16 × n`,
+biomasse `u16 × n` (fraction × 65535).
+
+Les décodeurs côté interface sont dans `app/src/backend/snapshot.ts`.

@@ -150,3 +150,4 @@ table.species tr.clickable:hover td { background: #20242c; }
 .ramp-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .ramp-legend i { width: 12px; height: 10px; display: inline-block; border-radius: 2px; }
 .empty-chart { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); border-radius: 6px; }
+.compare-table td, .compare-table th { text-align: left !important; }

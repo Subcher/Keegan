@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useSimulation } from "./backend/useSimulation";
 import { AnalysisView } from "./analysis/AnalysisView";
+import { CompareView } from "./analysis/CompareView";
 import { LiveView } from "./ui/LiveView";
 
-type Tab = "live" | "analysis";
+type Tab = "live" | "analysis" | "compare";
 
 export function App() {
   const sim = useSimulation();
@@ -34,6 +35,9 @@ export function App() {
           <button className={tab === "analysis" ? "on" : ""} onClick={() => setTab("analysis")}>
             Analyse
           </button>
+          <button className={tab === "compare" ? "on" : ""} onClick={() => setTab("compare")}>
+            Comparaison
+          </button>
         </nav>
       </header>
       <main>
@@ -48,6 +52,7 @@ export function App() {
           />
         </div>
         {tab === "analysis" && <AnalysisView dir={runDir} onDir={setRunDir} />}
+        {tab === "compare" && <CompareView />}
       </main>
       {sim.error && (
         <div className="toast" role="alert">

@@ -103,7 +103,7 @@ export function LiveView({ sim, onAnalyze }: { sim: Simulation; onAnalyze: (dir:
           <small>ticks/s</small>
           <b>{fmt(status?.measured_tps ?? 0)}</b>
         </span>
-        <span className="kpi">
+        <span className="kpi" title={`${(renderer?.cpuMs ?? 0).toFixed(1)} ms de calcul par image`}>
           <small>images/s</small>
           <b>{fmt(renderer?.fps ?? 0)}</b>
         </span>

@@ -64,6 +64,9 @@ const FOREST: Record<number, "conifer" | "broadleaf" | "tropical" | "savanna"> =
 };
 
 interface Track {
+  /** Cosinus et sinus du cap (calculés quand le cap change). */
+  cos: number;
+  sin: number;
   x: number;
   y: number;
   z: number;
@@ -105,6 +108,10 @@ export class WorldRenderer {
   private fpsWindow = performance.now();
   /** Images par seconde du rendu (mesurées). */
   fps = 0;
+  /** Temps processeur moyen par image (préparation des individus + envoi au GPU), en ms. */
+  cpuMs = 0;
+  /** Dont préparation des individus (JavaScript seul), en ms. */
+  creaturesMs = 0;
   onPick: ((p: PickInfo | null) => void) | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -274,16 +281,34 @@ export class WorldRenderer {
 
   /** Taille des arbres selon la biomasse de leur tuile (arbres broutés = plus petits). */
   private updateTrees() {
-    const m = new Matrix4();
     const b = this.frame?.biomass8;
     for (const t of this.trees) {
+      const e = t.mesh.instanceMatrix.array as Float32Array;
       for (let j = 0; j < t.hexes.length; j++) {
         const hex = t.hexes[j];
         const frac = b ? b[hex] / 255 : 0.6;
         const s = t.base[j * 4 + 2] * Math.min(1, 0.15 + Math.sqrt(frac) * 1.1);
-        m.makeRotationY(t.base[j * 4 + 3]).scale(new Vector3(s, s, s));
-        m.setPosition(t.base[j * 4], this.heights[hex], t.base[j * 4 + 1]);
-        t.mesh.setMatrixAt(j, m);
+        const a = t.base[j * 4 + 3];
+        const c = Math.cos(a) * s;
+        const sn = Math.sin(a) * s;
+        // Rotation autour de y puis échelle uniforme, écrite directement.
+        const k = j * 16;
+        e[k] = c;
+        e[k + 1] = 0;
+        e[k + 2] = -sn;
+        e[k + 3] = 0;
+        e[k + 4] = 0;
+        e[k + 5] = s;
+        e[k + 6] = 0;
+        e[k + 7] = 0;
+        e[k + 8] = sn;
+        e[k + 9] = 0;
+        e[k + 10] = c;
+        e[k + 11] = 0;
+        e[k + 12] = t.base[j * 4];
+        e[k + 13] = this.heights[hex];
+        e[k + 14] = t.base[j * 4 + 1];
+        e[k + 15] = 1;
       }
       t.mesh.instanceMatrix.needsUpdate = true;
     }
@@ -363,7 +388,8 @@ export class WorldRenderer {
       const ty = this.heights[hex];
       let t = this.tracks.get(id);
       if (!t) {
-        t = { x: tx, y: ty, z: tz, tx, ty, tz, heading: ((h >>> 5) % 6283) / 1000, seen: f.seq };
+        const heading = ((h >>> 5) % 6283) / 1000;
+        t = { x: tx, y: ty, z: tz, tx, ty, tz, heading, cos: Math.cos(heading), sin: Math.sin(heading), seen: f.seq };
         this.tracks.set(id, t);
       } else {
         const dx = tx - t.tx;
@@ -375,6 +401,8 @@ export class WorldRenderer {
           t.y = ty;
         } else if (dx * dx + dz * dz > 0.04) {
           t.heading = Math.atan2(-dz, dx);
+          t.cos = Math.cos(t.heading);
+          t.sin = Math.sin(t.heading);
         }
         t.tx = tx;
         t.ty = ty;
@@ -393,8 +421,11 @@ export class WorldRenderer {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    const t0 = performance.now();
     this.drawCreatures(dt);
+    this.creaturesMs += (performance.now() - t0 - this.creaturesMs) * 0.05;
     this.renderer.render(this.scene, this.camera);
+    this.cpuMs += (performance.now() - t0 - this.cpuMs) * 0.05;
     this.frameCount++;
     if (now - this.fpsWindow >= 1000) {
       this.fps = (this.frameCount * 1000) / (now - this.fpsWindow);
@@ -405,7 +436,6 @@ export class WorldRenderer {
 
   private morph: Morph = { scale: 0, leg: 0, bodyLen: 0, bodyHeight: 0, eye: 0, diet: 0, fang: 0, horn: 0 };
   private col = new Color();
-  private tileCol = new Color();
 
   private drawCreatures(dt: number) {
     const f = this.frame;
@@ -435,10 +465,14 @@ export class WorldRenderer {
       } else {
         dietColor(g[o + Gene.Diet] / 255, this.col);
         const camo = g[o + Gene.Camouflage] / 255;
-        this.tileCol.setRGB(this.tileColors[hex * 3], this.tileColors[hex * 3 + 1], this.tileColors[hex * 3 + 2]);
-        this.col.lerp(this.tileCol, camo * 0.85);
+        const w = camo * 0.85;
+        const tc = this.tileColors;
+        const col = this.col;
+        col.r += (tc[hex * 3] - col.r) * w;
+        col.g += (tc[hex * 3 + 1] - col.g) * w;
+        col.b += (tc[hex * 3 + 2] - col.b) * w;
       }
-      cm.addCreature(t.x, t.y, t.z, t.heading, this.morph, this.col);
+      cm.addCreature(t.x, t.y, t.z, t.cos, t.sin, this.morph, this.col);
       if (f.id[i] === this.selectedId) {
         this.marker.position.set(t.x, t.y + 0.02, t.z);
         marked = true;
