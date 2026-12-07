@@ -1,7 +1,7 @@
 // Modèles low poly des individus, générés à partir du génome.
 //
 // Un individu est assemblé de pièces (corps, tête, museau, pattes, yeux, crocs,
-// cornes). Chaque pièce est un InstancedMesh partagé par tous les individus ; la
+// cornes, oreilles, queue, ventre). Chaque pièce est un InstancedMesh partagé par tous les individus ; la
 // forme de chaque individu vient de la transformation de ses instances :
 //
 // * taille      → échelle générale ;
@@ -9,6 +9,12 @@
 // * vision      → taille des yeux ;
 // * régime      → museau court et plat (herbivore) ou mâchoire longue et crocs
 //                 (carnivore) ;
+// * température préférée → adaptation au climat : un animal des pays froids est
+//                 trapu et arrondi, avec de petites oreilles et une queue courte
+//                 (règles de Bergmann et d'Allen) ; un animal des pays chauds est
+//                 élancé, avec de grandes oreilles et une longue queue ;
+// * investissement reproductif → ventre (poche) plus ou moins gros, plus clair :
+//                 peu de petits bien dotés, ou beaucoup de petits ;
 // * agressivité → cornes ;
 // * camouflage  → couleur rapprochée de celle du sol où se trouve l'individu.
 //
@@ -50,6 +56,14 @@ export interface Morph {
   diet: number;
   fang: number;
   horn: number;
+  /** Largeur du corps (trapu par temps froid). */
+  bodyWidth: number;
+  /** Hauteur des oreilles. */
+  ear: number;
+  /** Longueur de la queue. */
+  tail: number;
+  /** Taille du ventre. */
+  belly: number;
 }
 
 export function morphOf(g: ArrayLike<number>, o: number, out: Morph): Morph {
@@ -58,10 +72,17 @@ export function morphOf(g: ArrayLike<number>, o: number, out: Morph): Morph {
   const vision = g[o + Gene.Vision] / 255;
   const diet = g[o + Gene.Diet] / 255;
   const aggr = g[o + Gene.Aggression] / 255;
+  const warm = g[o + Gene.TemperaturePref] / 255;
+  const repro = g[o + Gene.Reproduction] / 255;
+  const cold = 1 - warm;
   out.scale = 0.15 + 0.2 * size;
-  out.leg = 0.22 + 0.55 * speed;
-  out.bodyLen = 0.62 + 0.2 * speed;
-  out.bodyHeight = 0.5 - 0.12 * speed + 0.06 * size;
+  out.leg = (0.22 + 0.55 * speed) * (1 - 0.18 * cold);
+  out.bodyLen = 0.62 + 0.2 * speed - 0.06 * cold;
+  out.bodyHeight = 0.5 - 0.12 * speed + 0.06 * size + 0.08 * cold;
+  out.bodyWidth = 0.36 + 0.16 * cold + 0.04 * (1 - diet);
+  out.ear = 0.06 + 0.3 * warm;
+  out.tail = 0.12 + 0.55 * warm;
+  out.belly = 0.08 + 0.3 * repro;
   out.eye = 0.05 + 0.1 * vision;
   out.diet = diet;
   out.fang = Math.max(0, (diet - 0.45) / 0.55);
@@ -81,6 +102,7 @@ interface Part {
 }
 
 const LEG_SIGNS = [1, 1, 1, -1, -1, 1, -1, -1];
+const WHITE = new Color(1, 1, 1);
 
 function prep(g: BufferGeometry): BufferGeometry {
   g.computeVertexNormals();
@@ -99,6 +121,10 @@ export class CreatureMeshes {
   private eye!: Part;
   private fang!: Part;
   private horn!: Part;
+  private ear!: Part;
+  private tail!: Part;
+  private belly!: Part;
+  private light = new Color();
 
   constructor() {
     const skin = new MeshLambertMaterial({ flatShading: true });
@@ -112,6 +138,11 @@ export class CreatureMeshes {
     const eye = prep(new OctahedronGeometry(1, 0));
     const fang = prep(new ConeGeometry(1, 1, 4).rotateX(Math.PI).translate(0, -0.5, 0));
     const horn = prep(new ConeGeometry(1, 1, 5).rotateZ(-0.5).translate(0.15, 0.45, 0));
+    // Oreille : pyramide aplatie, base à l'origine, inclinée vers l'arrière.
+    const ear = prep(new ConeGeometry(1, 1, 4).translate(0, 0.5, 0).rotateZ(0.35));
+    // Queue : cône couché vers −x, base à l'origine, relevé de 20°.
+    const tail = prep(new ConeGeometry(1, 1, 4).rotateZ(Math.PI / 2).translate(-0.5, 0, 0).rotateZ(-0.35));
+    const belly = prep(new IcosahedronGeometry(1, 0));
     this.add("body", body, skin, 1, true);
     this.add("head", head, skin, 1, true);
     this.add("snout", snout, skin, 1, true);
@@ -119,8 +150,12 @@ export class CreatureMeshes {
     this.add("eye", eye, dark, 2, false);
     this.add("fang", fang, ivory, 2, false);
     this.add("horn", horn, ivory, 2, false);
+    this.add("ear", ear, skin, 2, true);
+    this.add("tail", tail, skin, 1, true);
+    this.add("belly", belly, skin, 1, true);
     const p = this.parts;
     [this.body, this.head, this.snout, this.leg, this.eye, this.fang, this.horn] = [p.body, p.head, p.snout, p.leg, p.eye, p.fang, p.horn];
+    [this.ear, this.tail, this.belly] = [p.ear, p.tail, p.belly];
     this.all = Object.values(p);
     this.ensure(1024);
   }
@@ -219,7 +254,15 @@ export class CreatureMeshes {
     const s = m.scale;
     const bh = m.bodyHeight;
     const bodyY = m.leg + bh * 0.8;
-    this.put(this.body, x, y, z, c, sn, s, 0, bodyY, 0, m.bodyLen, bh, 0.42, color);
+    const bw = m.bodyWidth;
+    this.put(this.body, x, y, z, c, sn, s, 0, bodyY, 0, m.bodyLen, bh, bw, color);
+    // Ventre : sous le corps, plus clair.
+    const light = this.light.copy(color).lerp(WHITE, 0.35);
+    const b = m.belly;
+    this.put(this.belly, x, y, z, c, sn, s, -0.05, bodyY - bh * 0.55, 0, b * 1.6, b, bw * 0.75, light);
+    // Queue : à l'arrière du corps.
+    const tw = 0.05 + 0.03 * (1 - m.tail);
+    this.put(this.tail, x, y, z, c, sn, s, -m.bodyLen * 0.88, bodyY + bh * 0.2, 0, m.tail, tw, tw, color);
     const hx = m.bodyLen * 0.9;
     const hy = bodyY + bh * 0.55;
     this.put(this.head, x, y, z, c, sn, s, hx, hy, 0, 0.3, 0.27, 0.27, color);
@@ -230,8 +273,12 @@ export class CreatureMeshes {
     const lx = m.bodyLen * 0.55;
     const legW = 0.1 + 0.05 * (1 - m.diet * 0.3);
     for (let k = 0; k < 8; k += 2) {
-      this.put(this.leg, x, y, z, c, sn, s, LEG_SIGNS[k] * lx, bodyY, LEG_SIGNS[k + 1] * 0.24, legW, bodyY, legW, color);
+      this.put(this.leg, x, y, z, c, sn, s, LEG_SIGNS[k] * lx, bodyY, LEG_SIGNS[k + 1] * bw * 0.6, legW, bodyY, legW, color);
     }
+    // Oreilles : en arrière des cornes.
+    const ew = 0.05 + 0.25 * m.ear;
+    this.put(this.ear, x, y, z, c, sn, s, hx - 0.12, hy + 0.16, 0.16, ew, m.ear, ew * 0.35, color);
+    this.put(this.ear, x, y, z, c, sn, s, hx - 0.12, hy + 0.16, -0.16, ew, m.ear, ew * 0.35, color);
     this.put(this.eye, x, y, z, c, sn, s, hx + 0.2, hy + 0.1, 0.13, m.eye, m.eye, m.eye, null);
     this.put(this.eye, x, y, z, c, sn, s, hx + 0.2, hy + 0.1, -0.13, m.eye, m.eye, m.eye, null);
     if (m.fang > 0.02) {

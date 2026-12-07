@@ -434,7 +434,7 @@ export class WorldRenderer {
     }
   };
 
-  private morph: Morph = { scale: 0, leg: 0, bodyLen: 0, bodyHeight: 0, eye: 0, diet: 0, fang: 0, horn: 0 };
+  private morph: Morph = { scale: 0, leg: 0, bodyLen: 0, bodyHeight: 0, eye: 0, diet: 0, fang: 0, horn: 0, bodyWidth: 0, ear: 0, tail: 0, belly: 0 };
   private col = new Color();
 
   private drawCreatures(dt: number) {

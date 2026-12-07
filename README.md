@@ -41,8 +41,11 @@ avertissement au premier lancement.
   annotée (promoteurs, codes, codons, stops).
 - Tuiles en prismes (hauteur = altitude), arbres selon le biome et la biomasse.
 - Individus générés à partir du génome : taille → gabarit, vitesse → longueur des
-  pattes, vision → yeux, régime → museau et crocs, agressivité → cornes,
-  camouflage → couleur rapprochée de celle du sol.
+  pattes, vision → yeux, régime → museau et crocs, température préférée →
+  silhouette trapue à petites oreilles et queue courte (froid) ou élancée à grandes
+  oreilles et longue queue (chaud), investissement reproductif → ventre plus ou
+  moins gros, agressivité → cornes, camouflage → couleur rapprochée de celle du
+  sol.
 - Couleurs : naturel, espèces, biomes, biomasse, température.
 - Panneaux : statistiques en direct, espèces vivantes, **événements**
   (changement de température global, catastrophe), **enregistrement** (dossier de
