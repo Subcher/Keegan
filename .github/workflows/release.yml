@@ -3,11 +3,15 @@ name: Installateurs
 # Construit les installateurs de l'application sur les trois systèmes.
 # - Lancement manuel (onglet Actions) : installateurs disponibles en artefacts.
 # - Étiquette « v* » poussée : brouillon de version GitHub avec les installateurs.
+# - Modification de ce fichier poussée sur une branche : artefacts seulement
+#   (vérifie le workflow lui-même).
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["**"]
+    paths: [".github/workflows/release.yml"]
 
 permissions:
   contents: write
