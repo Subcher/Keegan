@@ -1,9 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSimulation } from "./backend/useSimulation";
+import { AnalysisView } from "./analysis/AnalysisView";
 import { LiveView } from "./ui/LiveView";
+
+type Tab = "live" | "analysis";
 
 export function App() {
   const sim = useSimulation();
+  const [tab, setTab] = useState<Tab>("live");
+  const [runDir, setRunDir] = useState("");
 
   // Espace : lecture / pause.
   useEffect(() => {
@@ -23,11 +28,26 @@ export function App() {
       <header>
         <h1>Keegan</h1>
         <nav>
-          <button className="on">Simulation</button>
+          <button className={tab === "live" ? "on" : ""} onClick={() => setTab("live")}>
+            Simulation
+          </button>
+          <button className={tab === "analysis" ? "on" : ""} onClick={() => setTab("analysis")}>
+            Analyse
+          </button>
         </nav>
       </header>
       <main>
-        <LiveView sim={sim} onAnalyze={() => undefined} />
+        {/* La vue en direct reste montée pour garder le rendu 3D. */}
+        <div style={{ display: tab === "live" ? "contents" : "none" }}>
+          <LiveView
+            sim={sim}
+            onAnalyze={(d) => {
+              setRunDir(d);
+              setTab("analysis");
+            }}
+          />
+        </div>
+        {tab === "analysis" && <AnalysisView dir={runDir} onDir={setRunDir} />}
       </main>
       {sim.error && (
         <div className="toast" role="alert">
