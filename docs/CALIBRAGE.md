@@ -51,6 +51,39 @@ la graine 5.
 Le test `crates/keegan-core/tests/population.rs` vérifie en CI une version courte
 de ce résultat (coexistence sur la graine 1, herbivores seuls stables).
 
+## Génome ADN (7 décembre 2026)
+
+Le génome à 8 valeurs a été remplacé par un ADN transcrit (voir
+`crates/keegan-core/src/genome.rs`). Les taux de mutation par défaut ont été
+choisis pour que les petits effets donnent à peu près la même dérive qu'avant
+(environ 0,02 par trait et par génération). Environ 4 % des naissances portent une
+mutation à gros effet (plus de 0,3 sur un trait). Il s'agit surtout de pertes de
+gènes, qui ramènent le trait à 0.
+
+Validation longue, carte par défaut, 6 graines × 200 000 ticks, sans changer les
+autres paramètres :
+
+| Graine | Carnivores | Espèces vivantes |
+|---|---|---|
+| 1 | présents jusqu'au bout | 12 à 17 |
+| 2 | présents jusqu'au bout | 9 à 13 |
+| 3 | **éteints avant 20 000 ticks** | 5 à 7 |
+| 4 | présents jusqu'au bout | 11 à 17 |
+| 5 | éteints vers 120 000 ticks, **réapparus** à partir d'herbivores | 9 à 18 |
+| 6 | présents jusqu'au bout | 10 à 16 |
+
+Effets observés par rapport à l'ancien génome :
+
+- **plus d'espèces**, car les pertes de gènes créent des formes nettement
+  distinctes ;
+- distributions de traits **bimodales** (camouflage, agressivité, régime) ;
+- investissement reproductif au minimum : beaucoup de petits, vie courte, environ
+  3 fois plus de naissances ;
+- le régime carnivore peut réapparaître (graine 5).
+
+Le diagnostic des effets de mutation se lance avec
+`cargo test -p keegan-core effets -- --ignored --nocapture`.
+
 ## Limite connue : les petites cartes
 
 Sur une carte de 80×50, les carnivores s'éteignent sur 6 graines sur 6 en 10 000 à
