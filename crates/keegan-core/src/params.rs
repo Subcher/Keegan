@@ -114,7 +114,8 @@ pub struct CreatureParams {
 
     /// Réserve d'énergie maximale par unité de taille, en E. Défaut : 40.
     pub energy_capacity_per_size: f64,
-    /// Métabolisme de base par unité de taille, en E/tick. Défaut : 0.20.
+    /// Métabolisme de base d'une créature de taille 1, en E/tick. Le métabolisme
+    /// suit la loi de Kleiber : `basal_metabolism × taille^0.75`. Défaut : 0.20.
     pub basal_metabolism: f64,
     /// Entretien de la musculature : coût permanent par unité de vitesse et de taille,
     /// en E/tick. Défaut : 0.06.
@@ -122,7 +123,7 @@ pub struct CreatureParams {
     /// Coût d'un déplacement d'un hexagone de plaine, par unité de taille, en E.
     /// Multiplié par `mountain_move_cost` en montagne. Défaut : 0.10.
     pub move_cost: f64,
-    /// Coût de la perception, par hex de rayon de vision, en E/tick. Défaut : 0.03.
+    /// Coût de la perception, par hex de rayon de vision, en E/tick. Défaut : 0.015.
     pub vision_cost: f64,
     /// Écart de température toléré sans coût, en °C. Défaut : 4.
     pub climate_tolerance: f64,
@@ -180,7 +181,7 @@ impl Default for WorldParams {
             relief_cells: 4,
             noise_octaves: 5,
             temp_equator: 30.0,
-            temp_pole: -20.0,
+            temp_pole: -12.0,
             temp_lapse: 25.0,
             temp_noise: 4.0,
             coast_humidity_range: 8.0,
@@ -196,8 +197,8 @@ impl Default for PlantParams {
     fn default() -> Self {
         PlantParams {
             max_biomass: 40.0,
-            growth_rate: 0.04,
-            seed_fraction: 0.02,
+            growth_rate: 0.15,
+            seed_fraction: 0.05,
             initial_fraction: 0.8,
         }
     }
@@ -223,7 +224,7 @@ impl Default for CreatureParams {
             basal_metabolism: 0.20,
             speed_upkeep: 0.06,
             move_cost: 0.10,
-            vision_cost: 0.03,
+            vision_cost: 0.015,
             climate_tolerance: 4.0,
             climate_cost: 0.03,
             bite_per_size: 3.0,
