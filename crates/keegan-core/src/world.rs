@@ -170,10 +170,11 @@ impl World {
 
     /// Reconstruit un monde à partir de son état (chargement d'une sauvegarde) :
     /// la planète est régénérée depuis la graine, le reste est fourni.
-    #[allow(clippy::too_many_arguments, dead_code)]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_state(
         seed: u64,
         params: SimParams,
+        climate_tick: u64,
         plants: Vegetation,
         creatures: Vec<Creature>,
         rng: Rng,
@@ -184,17 +185,7 @@ impl World {
     ) -> Result<World, ParamError> {
         params.validate()?;
         let planet = Planet::generate(seed, &params.world);
-        let climate_tick = if params.climate.mode == crate::params::ClimateMode::Fixed {
-            0
-        } else {
-            let k = params.climate.update_interval as u64;
-            // Dernier recalcul effectué avant le tick courant.
-            if tick == 0 {
-                0
-            } else {
-                ((tick - 1) / k) * k
-            }
-        };
+        // Le climat ne dépend que de la graine, des paramètres et du tick de calcul.
         let climate = Climate::compute(seed, &planet, &params.world, &params.climate, climate_tick);
         if plants.biomass_slice().len() != planet.len() {
             return Err(ParamError(
