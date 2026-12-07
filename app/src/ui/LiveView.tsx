@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { pickDirectory } from "../backend/api";
+import { DnaPanel } from "./DnaPanel";
 import type { Simulation } from "../backend/useSimulation";
 import { GENE_COUNT, type SimParams } from "../backend/types";
 import { BIOMES, speciesCss } from "../render/colors";
@@ -183,6 +184,7 @@ export function LiveView({ sim, onAnalyze }: { sim: Simulation; onAnalyze: (dir:
                       {Math.round(sel.energy * 100)} % · hexagone {sel.hex}
                     </p>
                     <GeneBars genes={sel.genes} color={speciesCss(sel.species)} />
+                    <DnaPanel id={selected!} tick={status?.tick ?? 0} />
                   </>
                 )}
               </section>

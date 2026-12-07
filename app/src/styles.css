@@ -151,3 +151,21 @@ table.species tr.clickable:hover td { background: #20242c; }
 .ramp-legend i { width: 12px; height: 10px; display: inline-block; border-radius: 2px; }
 .empty-chart { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); border-radius: 6px; }
 .compare-table td, .compare-table th { text-align: left !important; }
+
+/* ADN d'un individu */
+.dna { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.dna p { margin: 0; }
+.genes-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.genes-table th { text-align: left; color: var(--text-2); font-weight: 400; padding: 1px 8px 1px 0; }
+.genes-table td { padding: 1px 8px 1px 0; }
+.genes-table td:not(:first-child), .genes-table th:not(:first-child) { text-align: right; }
+.dna summary { cursor: pointer; color: var(--text-2); }
+.dna .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--text-2); margin: 4px 0; }
+.dna .legend i { font-style: normal; }
+.sequence { margin: 0; font: 11px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; background: #101215; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.b-nc { color: #5c6068; }
+.b-prom { color: #338ced; font-weight: 700; }
+.b-code { color: #9887ef; font-weight: 700; }
+.b-cod-a { color: #efefef; }
+.b-cod-b { color: #b4b8c0; }
+.b-stop { color: #eb6263; font-weight: 700; }

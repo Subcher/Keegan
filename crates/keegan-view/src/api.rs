@@ -183,6 +183,7 @@ impl Api {
                 .send(Command::SaveTo(path_arg(args, "path")?))
                 .and_then(|_| ok()),
             "planet" => Ok(sim.planet().as_ref().clone()),
+            "creature" => json(&sim.inspect(u64_arg(args, "id", None)?)?),
             "frame" => {
                 let seen = u64_arg(args, "seen", Some(0))?;
                 Ok(match sim.frame_after(seen) {
@@ -256,6 +257,17 @@ mod tests {
             .unwrap()
             .is_empty());
         api.call("step", &json!({ "n": 3 })).unwrap();
+        let c: Value =
+            serde_json::from_slice(&api.call("creature", &json!({ "id": 0 })).unwrap()).unwrap();
+        if !c.is_null() {
+            assert_eq!(c["id"], 0);
+            assert_eq!(c["genes"].as_array().unwrap().len(), 8);
+            assert!(c["dna"].as_str().unwrap().starts_with("GCGCTATAAA"));
+        }
+        let none: Value =
+            serde_json::from_slice(&api.call("creature", &json!({ "id": 999_999 })).unwrap())
+                .unwrap();
+        assert!(none.is_null());
         assert!(api
             .call("new", &json!({ "params": { "world": { "width": 1 } } }))
             .is_err());

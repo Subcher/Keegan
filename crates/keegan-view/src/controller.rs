@@ -19,6 +19,7 @@ use keegan_core::run_dir::RunDir;
 use keegan_core::{SimParams, World};
 use serde::Serialize;
 
+use crate::inspect::{inspect, Inspection};
 use crate::snapshot::{encode_frame, encode_planet};
 
 /// Durée maximale d'une tranche de calcul entre deux lectures de commandes.
@@ -57,6 +58,8 @@ pub enum Command {
     Open(PathBuf),
     /// Écrit une sauvegarde ponctuelle du monde dans un fichier.
     SaveTo(PathBuf),
+    /// Fiche d'un individu (ADN, gènes), renvoyée sur le canal donné.
+    Inspect(u64, Sender<Option<Inspection>>),
     Shutdown,
 }
 
@@ -139,6 +142,14 @@ impl Simulation {
     }
 
     /// Planète encodée du monde courant (vide sans monde).
+    /// Fiche d'un individu vivant du monde courant.
+    pub fn inspect(&self, id: u64) -> Result<Option<Inspection>, String> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Command::Inspect(id, tx))?;
+        rx.recv()
+            .map_err(|_| "le fil de simulation est arrêté".to_string())
+    }
+
     pub fn planet(&self) -> Arc<Vec<u8>> {
         Arc::clone(&self.shared.lock().unwrap().planet)
     }
@@ -320,6 +331,10 @@ impl Worker {
             Command::SaveTo(path) => {
                 let bytes = self.world.as_ref().ok_or("aucun monde")?.save();
                 std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+            }
+            Command::Inspect(id, out) => {
+                let fiche = inspect(self.world.as_ref().ok_or("aucun monde")?, id);
+                let _ = out.send(fiche);
             }
             Command::Shutdown => unreachable!(),
         }

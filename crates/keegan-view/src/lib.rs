@@ -8,6 +8,7 @@ pub mod analysis;
 pub mod api;
 pub mod controller;
 pub mod docs;
+pub mod inspect;
 pub mod presets;
 pub mod snapshot;
 
