@@ -81,4 +81,55 @@ mod tests {
             }
         }
     }
+
+    /// Nombres écrits après « Défaut : » (espaces de milliers et signe − admis).
+    fn documented_numbers(doc: &str) -> Vec<f64> {
+        let Some(pos) = doc.find("Défaut") else {
+            return Vec::new();
+        };
+        let text: String = doc[pos..]
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '\u{202f}' | '\u{a0}'))
+            .map(|c| if c == '−' { '-' } else { c })
+            .collect();
+        let mut out = Vec::new();
+        let mut cur = String::new();
+        for c in text.chars().chain(std::iter::once(' ')) {
+            if c.is_ascii_digit() || c == '.' || (c == '-' && cur.is_empty()) {
+                cur.push(c);
+            } else {
+                if let Ok(v) = cur.trim_end_matches('.').parse::<f64>() {
+                    out.push(v);
+                }
+                cur.clear();
+                if c == '-' {
+                    cur.push(c);
+                }
+            }
+        }
+        out
+    }
+
+    /// La valeur par défaut écrite dans la documentation est la vraie.
+    #[test]
+    fn defauts_documentes_exacts() {
+        let docs = super::param_docs();
+        let v = serde_json::to_value(SimParams::default()).unwrap();
+        for (sec, fields) in v.as_object().unwrap() {
+            for (name, value) in fields.as_object().unwrap() {
+                let doc = &docs[sec.as_str()][name];
+                assert!(
+                    doc.contains("Défaut"),
+                    "{sec}.{name} : défaut non documenté"
+                );
+                if let Some(x) = value.as_f64() {
+                    let nums = documented_numbers(doc);
+                    assert!(
+                        nums.iter().any(|n| (n - x).abs() < 1e-9),
+                        "{sec}.{name} = {x}, documentation : {doc}"
+                    );
+                }
+            }
+        }
+    }
 }

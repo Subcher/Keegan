@@ -102,7 +102,7 @@ pub struct WorldParams {
     pub noise_octaves: u32,
     /// Température au niveau de la mer à l'équateur, en °C. Défaut : 30.
     pub temp_equator: f64,
-    /// Température au niveau de la mer aux pôles, en °C. Défaut : −20.
+    /// Température au niveau de la mer aux pôles, en °C. Défaut : −12.
     pub temp_pole: f64,
     /// Baisse de température entre le niveau de la mer et l'altitude maximale, en °C.
     /// Défaut : 25.
@@ -131,10 +131,10 @@ pub struct PlantParams {
     /// Biomasse maximale d'un hexagone de fertilité 1, en E. La capacité d'un
     /// hexagone est `max_biomass × fertilité`. Défaut : 40.
     pub max_biomass: f64,
-    /// Taux de croissance logistique, par tick. Défaut : 0.04.
+    /// Taux de croissance logistique, par tick. Défaut : 0.15.
     pub growth_rate: f64,
     /// Fraction de la capacité qui repousse toujours (graines), même sur un sol
-    /// entièrement brouté : évite qu'un hexagone vidé reste stérile. Défaut : 0.02.
+    /// entièrement brouté : évite qu'un hexagone vidé reste stérile. Défaut : 0.05.
     pub seed_fraction: f64,
     /// Biomasse initiale, en fraction de la capacité. Une valeur basse évite une
     /// explosion initiale des herbivores suivie d'un effondrement. Défaut : 0.5.
