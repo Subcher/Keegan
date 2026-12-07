@@ -160,10 +160,7 @@ impl Planet {
             humidity[i] = h.clamp(0.0, 1.0);
 
             if !is_ocean[i] {
-                let dt = (t - p.fertility_temp_optimum) / p.fertility_temp_range;
-                let tf = (1.0 - dt * dt).max(0.0);
-                let af = 1.0 - p.fertility_altitude_loss * altitude[i];
-                fertility[i] = (tf * humidity[i] * af).clamp(0.0, 1.0);
+                fertility[i] = fertility_of(t, humidity[i], altitude[i], p);
             }
             biome[i] =
                 Biome::classify(is_ocean[i], terrain[i] == Terrain::Mountain, t, humidity[i]);
@@ -198,6 +195,15 @@ impl Planet {
     pub fn land_count(&self) -> usize {
         self.terrain.iter().filter(|t| t.is_passable()).count()
     }
+}
+
+/// Fertilité d'un hexagone de terre, dans `[0, 1]` : produit d'un facteur thermique
+/// (parabole centrée sur l'optimum), de l'humidité et d'un facteur d'altitude.
+pub fn fertility_of(temperature: f64, humidity: f64, altitude: f64, p: &WorldParams) -> f64 {
+    let dt = (temperature - p.fertility_temp_optimum) / p.fertility_temp_range;
+    let tf = (1.0 - dt * dt).max(0.0);
+    let af = 1.0 - p.fertility_altitude_loss * altitude.max(0.0);
+    (tf * humidity * af).clamp(0.0, 1.0)
 }
 
 fn ocean_distances(grid: &HexGrid, is_ocean: &[bool]) -> Vec<u32> {

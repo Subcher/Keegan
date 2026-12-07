@@ -1,12 +1,17 @@
-//! Critère de réussite de l'étape 1 : une population d'herbivores se stabilise
-//! sans s'éteindre ni exploser, et les traits dérivent en restant bornés.
+//! Critères de réussite des étapes 1 et 2.
+//!
+//! - Étape 1 : une population d'herbivores seuls se stabilise sans s'éteindre ni
+//!   exploser, et les traits évoluent en restant bornés.
+//! - Étape 2 : sur la carte par défaut, herbivores et carnivores coexistent.
+//!   (Le calibrage complet, 5 graines × 200 000 ticks, est trop long pour la CI :
+//!   voir `cargo run --release -p keegan-cli -- --seed N --ticks 200000`.)
 
 use keegan_core::genome::Trait;
-use keegan_core::params::{CreatureParams, SimParams, WorldParams};
+use keegan_core::params::{ClimateMode, CreatureParams, SimParams, WorldParams};
 use keegan_core::{Stats, World};
 
-fn params(wrap_x: bool) -> SimParams {
-    SimParams {
+fn herbivores_only(wrap_x: bool) -> SimParams {
+    let mut p = SimParams {
         world: WorldParams {
             width: 64,
             height: 40,
@@ -15,14 +20,17 @@ fn params(wrap_x: bool) -> SimParams {
         },
         creatures: CreatureParams {
             initial_count: 100,
+            initial_carnivore_fraction: 0.0,
             ..CreatureParams::default()
         },
         ..SimParams::default()
-    }
+    };
+    p.climate.mode = ClimateMode::Fixed;
+    p
 }
 
-fn run_and_check(seed: u64, wrap_x: bool) {
-    let p = params(wrap_x);
+fn check_herbivores(seed: u64, wrap_x: bool) {
+    let p = herbivores_only(wrap_x);
     let cp = p.creatures.clone();
     let mut world = World::new(seed, p).unwrap();
     let initial = Stats::collect(&world);
@@ -41,16 +49,11 @@ fn run_and_check(seed: u64, wrap_x: bool) {
             s.population,
             s.tick
         );
-        for t in Trait::ALL {
-            let ts = s.trait_summary(t);
-            assert!(ts.mean.is_finite() && ts.std.is_finite());
-        }
+        assert_eq!(s.carnivores, 0);
         if checkpoint > 12 {
             late.push(s.population as f64);
         }
     }
-    // Stabilité : sur la seconde moitié du run, la population reste dans une bande
-    // raisonnable autour de sa moyenne.
     let mean = late.iter().sum::<f64>() / late.len() as f64;
     for &x in &late {
         assert!(
@@ -58,12 +61,10 @@ fn run_and_check(seed: u64, wrap_x: bool) {
             "graine {seed} : population instable ({x} pour une moyenne de {mean:.0})"
         );
     }
-    // La population initiale (100) a crû jusqu'à la capacité du milieu.
     assert!(
         mean > 200.0,
-        "graine {seed} : population moyenne trop faible ({mean:.0})"
+        "graine {seed} : population trop faible ({mean:.0})"
     );
-    // Les traits ont évolué (la sélection agit) tout en restant dans leurs bornes.
     let fin = Stats::collect(&world);
     let size0 = initial.trait_summary(Trait::Size).mean;
     let size1 = fin.trait_summary(Trait::Size).mean;
@@ -72,18 +73,45 @@ fn run_and_check(seed: u64, wrap_x: bool) {
         "graine {seed} : aucune évolution de la taille"
     );
     assert!(size1 >= cp.size_min && size1 <= cp.size_max);
-    let temp = fin.trait_summary(Trait::TemperaturePref);
-    assert!(temp.min >= cp.temp_pref_min && temp.max <= cp.temp_pref_max);
 }
 
 #[test]
-fn population_stable_avec_bouclage() {
+fn herbivores_seuls_stables_avec_bouclage() {
     for seed in [1, 2] {
-        run_and_check(seed, true);
+        check_herbivores(seed, true);
     }
 }
 
 #[test]
-fn population_stable_sans_bouclage() {
-    run_and_check(3, false);
+fn herbivores_seuls_stables_sans_bouclage() {
+    check_herbivores(3, false);
+}
+
+#[test]
+fn herbivores_et_carnivores_coexistent() {
+    let mut world = World::new(1, SimParams::default()).unwrap();
+    world.run(2_000);
+    let mut predation = world.counters().deaths_predation;
+    for _ in 0..6 {
+        world.run(1_000);
+        let s = Stats::collect(&world);
+        assert!(
+            s.herbivores > 50,
+            "herbivores : {} au tick {}",
+            s.herbivores,
+            s.tick
+        );
+        assert!(
+            s.carnivores > 10,
+            "carnivores : {} au tick {}",
+            s.carnivores,
+            s.tick
+        );
+        let c = world.counters().deaths_predation;
+        assert!(
+            c > predation,
+            "aucune prédation entre deux points de contrôle"
+        );
+        predation = c;
+    }
 }

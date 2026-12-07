@@ -13,7 +13,7 @@ use keegan_core::{StateHash, World};
 
 const SEED: u64 = 20_261_207;
 const TICKS: u64 = 1_500;
-const EXPECTED_HASH: u64 = 0xfd38_b38a_b0f1_e040;
+const EXPECTED_HASH: u64 = 0x1c86_ac87_ccfd_2199;
 
 fn reference_params() -> SimParams {
     SimParams {
@@ -41,6 +41,10 @@ fn hash_de_reference() {
         world.creatures().len()
     );
     assert!(world.counters().births > 1_000);
+    // Le run de référence exerce la prédation, le climat saisonnier et les espèces.
+    assert!(world.counters().deaths_predation > 0);
+    assert!(world.climate().computed_at > 0);
+    assert!(!world.species().all().is_empty());
     let hash = world.state_hash();
     assert_eq!(
         hash, EXPECTED_HASH,

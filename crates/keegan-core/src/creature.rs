@@ -21,12 +21,22 @@ pub struct Phenotype {
     pub vision: f64,
     /// Rayon de perception effectif, en hex (partie entière de `vision`).
     pub vision_radius: u32,
+    /// Régime dans `[0, 1]` : 0 herbivore, 1 carnivore.
+    pub diet: f64,
     /// Fraction de la réserve maximale donnée à chaque enfant.
     pub repro_investment: f64,
     /// Température préférée, en °C.
     pub temp_pref: f64,
+    /// Agressivité dans `[0, 1]` ; la prudence vaut `1 − agressivité`.
+    pub aggression: f64,
+    /// Camouflage dans `[0, 1]`.
+    pub camouflage: f64,
     /// Réserve d'énergie maximale, en E.
     pub energy_capacity: f64,
+    /// Efficacité de digestion des plantes : `plant_digestion × (1 − régime)²`.
+    pub plant_efficiency: f64,
+    /// Efficacité de digestion de la viande : `meat_digestion × régime²`.
+    pub meat_efficiency: f64,
 }
 
 /// `x^0.75` pour `x ≥ 0`, calculé uniquement avec des racines carrées
@@ -55,18 +65,25 @@ impl Phenotype {
     pub fn express(g: &Genome, p: &CreatureParams) -> Phenotype {
         let size = lerp(p.size_min, p.size_max, g.get(Trait::Size));
         let vision = lerp(p.vision_min, p.vision_max, g.get(Trait::Vision));
+        let diet = g.get(Trait::Diet);
+        let herb = 1.0 - diet;
         Phenotype {
             size,
             speed: lerp(p.speed_min, p.speed_max, g.get(Trait::Speed)),
             vision,
             vision_radius: vision.floor() as u32,
+            diet,
             repro_investment: lerp(p.repro_min, p.repro_max, g.get(Trait::Reproduction)),
             temp_pref: lerp(
                 p.temp_pref_min,
                 p.temp_pref_max,
                 g.get(Trait::TemperaturePref),
             ),
+            aggression: g.get(Trait::Aggression),
+            camouflage: g.get(Trait::Camouflage),
             energy_capacity: p.energy_capacity_per_size * size,
+            plant_efficiency: p.plant_digestion * herb * herb,
+            meat_efficiency: p.meat_digestion * diet * diet,
         }
     }
 
@@ -76,21 +93,68 @@ impl Phenotype {
             Trait::Size => self.size,
             Trait::Speed => self.speed,
             Trait::Vision => self.vision,
-            Trait::Reproduction => self.repro_investment,
+            Trait::Diet => self.diet,
             Trait::TemperaturePref => self.temp_pref,
+            Trait::Reproduction => self.repro_investment,
+            Trait::Aggression => self.aggression,
+            Trait::Camouflage => self.camouflage,
         }
+    }
+
+    /// Vrai si la créature tire plus d'énergie de la viande que des plantes.
+    pub fn is_carnivorous(&self) -> bool {
+        self.meat_efficiency > self.plant_efficiency
+    }
+
+    /// Probabilité qu'un observateur repère cet individu dans son rayon de vision.
+    pub fn detection_chance(&self, p: &CreatureParams) -> f64 {
+        1.0 - p.camouflage_strength * self.camouflage
+    }
+
+    /// Probabilité qu'une attaque de `self` sur `prey` réussisse : dépend des écarts
+    /// de taille et de vitesse (normalisés par leur étendue), de l'agressivité du
+    /// chasseur et de la prudence de la proie ; bornée par les paramètres.
+    pub fn hunt_success(&self, prey: &Phenotype, p: &CreatureParams) -> f64 {
+        let size_range = (p.size_max - p.size_min).max(1e-9);
+        let speed_range = (p.speed_max - p.speed_min).max(1e-9);
+        let mut s = p.hunt_base;
+        s += p.hunt_size_weight * (self.size - prey.size) / size_range;
+        s += p.hunt_speed_weight * (self.speed - prey.speed) / speed_range;
+        // Agressivité du chasseur et prudence de la proie, centrées sur 0.5.
+        s += p.hunt_temperament_weight * (self.aggression - 0.5);
+        s -= p.hunt_temperament_weight * ((1.0 - prey.aggression) - 0.5);
+        s.clamp(p.hunt_success_min, p.hunt_success_max)
+    }
+
+    /// Coût d'une tentative d'attaque, en E.
+    pub fn attack_cost(&self, p: &CreatureParams) -> f64 {
+        p.attack_cost * self.size * (1.0 + p.aggression_risk * self.aggression)
+    }
+
+    /// Énergie brute (avant digestion) d'une proie tuée qui avait `energy` en réserve.
+    pub fn carcass_value(&self, energy: f64, p: &CreatureParams) -> f64 {
+        energy.max(0.0) + p.carcass_per_size * self.size
     }
 
     /// Coût énergétique permanent d'un tick, hors déplacement, en E :
     /// métabolisme de base (taille^0.75, loi de Kleiber), entretien musculaire
-    /// (vitesse × taille), perception (vision) et inadéquation climatique.
+    /// (vitesse² × taille : coût convexe, comme l'énergie cinétique), perception
+    /// (vision), camouflage (camouflage² : un camouflage parfait coûte de plus en plus)
+    /// et inadéquation climatique (le froid est mieux supporté par les grands).
     pub fn upkeep(&self, local_temp: f64, p: &CreatureParams) -> f64 {
         let basal = p.basal_metabolism * pow_three_quarters(self.size);
-        let muscles = p.speed_upkeep * self.speed * self.size;
+        let muscles = p.speed_upkeep * self.speed * self.speed * self.size;
         let perception = p.vision_cost * self.vision;
-        let gap = (local_temp - self.temp_pref).abs() - p.climate_tolerance;
-        let climate = p.climate_cost * gap.max(0.0);
-        basal + muscles + perception + climate
+        let camouflage = p.camouflage_cost * self.camouflage * self.camouflage;
+        let diff = local_temp - self.temp_pref;
+        let gap = if diff < 0.0 {
+            let protection = (1.0 + p.size_cold_resistance * (self.size - 1.0)).max(0.1);
+            -diff / protection
+        } else {
+            diff
+        };
+        let climate = p.climate_cost * (gap - p.climate_tolerance).max(0.0);
+        basal + muscles + perception + camouflage + climate
     }
 
     /// Coût d'un déplacement d'un hexagone, en E, pour un multiplicateur de terrain donné.
@@ -98,9 +162,10 @@ impl Phenotype {
         p.move_cost * self.size * terrain_factor
     }
 
-    /// Quantité maximale de biomasse broutée en un tick, en E.
+    /// Quantité maximale de biomasse broutée en un tick, en E (les carnivores
+    /// broutent peu).
     pub fn bite(&self, p: &CreatureParams) -> f64 {
-        p.bite_per_size * self.size
+        p.bite_per_size * self.size * (1.0 - self.diet)
     }
 
     /// Seuil d'énergie à partir duquel la créature se reproduit, en E.
@@ -128,6 +193,7 @@ impl Phenotype {
 pub enum DeathCause {
     Starvation,
     OldAge,
+    Predation,
 }
 
 /// Une créature vivante.
@@ -147,6 +213,8 @@ pub struct Creature {
     /// Points de mouvement accumulés et non dépensés.
     pub move_points: f64,
     pub genome: Genome,
+    /// Espèce (identifiant attribué par le recensement ; hérité du parent).
+    pub species: u32,
     /// Phénotype, dérivé du génome (cache).
     pub phenotype: Phenotype,
 }
@@ -162,6 +230,7 @@ impl StateHash for Creature {
         h.write_u32(self.max_age);
         h.write_f64(self.move_points);
         self.genome.hash_state(h);
+        h.write_u32(self.species);
     }
 }
 
@@ -208,6 +277,63 @@ mod tests {
         let big = Phenotype::express(&big, &p);
         assert!(big.move_cost(1.0, &p) > base.move_cost(1.0, &p));
         assert!(big.bite(&p) > base.bite(&p));
+        // ... mais résiste mieux au froid.
+        let cold = t - 15.0;
+        let clim = |ph: &Phenotype| ph.upkeep(cold, &p) - ph.upkeep(ph.temp_pref, &p);
+        assert!(clim(&big) < clim(&base));
+        // Camouflage : moins repéré, mais coûteux.
+        let mut camo = Genome::uniform(0.5);
+        camo.set(Trait::Camouflage, 1.0);
+        let camo = Phenotype::express(&camo, &p);
+        assert!(camo.detection_chance(&p) < base.detection_chance(&p));
+        assert!(camo.upkeep(t, &p) > cost);
+    }
+
+    #[test]
+    fn regime_et_digestion() {
+        let p = CreatureParams::default();
+        let mut g = Genome::uniform(0.5);
+        g.set(Trait::Diet, 0.0);
+        let herb = Phenotype::express(&g, &p);
+        g.set(Trait::Diet, 1.0);
+        let carn = Phenotype::express(&g, &p);
+        g.set(Trait::Diet, 0.5);
+        let omni = Phenotype::express(&g, &p);
+        assert_eq!(herb.plant_efficiency, p.plant_digestion);
+        assert_eq!(herb.meat_efficiency, 0.0);
+        assert_eq!(carn.meat_efficiency, p.meat_digestion);
+        assert_eq!(carn.bite(&p), 0.0);
+        assert!(carn.is_carnivorous() && !herb.is_carnivorous());
+        // Un généraliste digère mal les deux.
+        assert!(omni.plant_efficiency < 0.5 * herb.plant_efficiency);
+        assert!(omni.meat_efficiency < 0.5 * carn.meat_efficiency);
+    }
+
+    #[test]
+    fn chasse() {
+        let p = CreatureParams::default();
+        let ph = |size: f64, speed: f64, aggr: f64| {
+            let mut g = Genome::uniform(0.5);
+            g.set(Trait::Size, size);
+            g.set(Trait::Speed, speed);
+            g.set(Trait::Aggression, aggr);
+            Phenotype::express(&g, &p)
+        };
+        let mid = ph(0.5, 0.5, 0.5);
+        let s0 = mid.hunt_success(&mid, &p);
+        assert!((s0 - p.hunt_base).abs() < 1e-12);
+        // Plus gros, plus rapide, plus agressif : meilleur chasseur.
+        assert!(ph(0.9, 0.5, 0.5).hunt_success(&mid, &p) > s0);
+        assert!(ph(0.5, 0.9, 0.5).hunt_success(&mid, &p) > s0);
+        assert!(ph(0.5, 0.5, 0.9).hunt_success(&mid, &p) > s0);
+        // Une proie plus rapide ou plus prudente s'échappe plus souvent.
+        assert!(mid.hunt_success(&ph(0.5, 0.9, 0.5), &p) < s0);
+        assert!(mid.hunt_success(&ph(0.5, 0.5, 0.1), &p) < s0);
+        // Bornes.
+        let s = ph(1.0, 1.0, 1.0).hunt_success(&ph(0.0, 0.0, 1.0), &p);
+        assert_eq!(s, p.hunt_success_max);
+        // L'agressivité coûte.
+        assert!(ph(0.5, 0.5, 1.0).attack_cost(&p) > mid.attack_cost(&p));
     }
 
     #[test]

@@ -17,13 +17,40 @@ pub struct Vegetation {
 impl Vegetation {
     /// Végétation initiale : `initial_fraction` de la capacité partout.
     pub fn new(planet: &Planet, p: &PlantParams) -> Self {
-        let capacity: Vec<f64> = planet
-            .fertility
-            .iter()
-            .map(|&f| p.max_biomass * f)
-            .collect();
+        Self::with_fertility(&planet.fertility, p)
+    }
+
+    /// Végétation initiale pour une fertilité donnée.
+    pub fn with_fertility(fertility: &[f64], p: &PlantParams) -> Self {
+        let capacity: Vec<f64> = fertility.iter().map(|&f| p.max_biomass * f).collect();
         let biomass = capacity.iter().map(|&k| k * p.initial_fraction).collect();
         Vegetation { biomass, capacity }
+    }
+
+    /// Met à jour la capacité de chaque hexagone à partir d'une nouvelle fertilité
+    /// (changement de climat). La biomasse au-dessus de la nouvelle capacité est perdue.
+    pub fn set_fertility(&mut self, fertility: &[f64], p: &PlantParams) {
+        for ((k, b), &f) in self
+            .capacity
+            .iter_mut()
+            .zip(self.biomass.iter_mut())
+            .zip(fertility.iter())
+        {
+            *k = p.max_biomass * f;
+            if *b > *k {
+                *b = *k;
+            }
+        }
+    }
+
+    /// Reconstruit une végétation à partir de ses tableaux (chargement d'une sauvegarde).
+    pub fn from_parts(biomass: Vec<f64>, capacity: Vec<f64>) -> Self {
+        Vegetation { biomass, capacity }
+    }
+
+    /// Capacités de chaque hexagone, en E.
+    pub fn capacity_slice(&self) -> &[f64] {
+        &self.capacity
     }
 
     /// Un tick de repousse sur toute la carte :

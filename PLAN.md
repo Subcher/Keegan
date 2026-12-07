@@ -11,6 +11,7 @@ Application de bureau (Windows, macOS, Linux) qui simule des espèces évoluant 
 - **Cœur de simulation en Rust**, sans aucune dépendance au rendu ni à l'interface (crate `keegan-core`).
 - **Application en Tauri** (backend Rust) avec une **interface React + TypeScript** (Vite).
 - **Carte 2D hexagonale** : hexagones « pointy-top », coordonnées axiales, stockage en tableaux plats. Bouclage horizontal activable dans les paramètres.
+- **Rendu 3D low poly en vue isométrique** (décision du 7 décembre 2026) : la simulation reste sur la carte 2D ; seul l'affichage est en 3D. Tuiles en prismes dont la hauteur suit l'altitude, caméra orthographique sous un angle isométrique **fixe** (déplacement et zoom, pas de rotation). La forme et la couleur des animaux découlent de leur génome (taille, vitesse, vision, régime, camouflage…).
 - **Modèle hybride** : plantes = ressource en grille (une biomasse par hexagone) ; animaux = agents individuels, sur un hexagone précis (plusieurs individus possibles par hexagone).
 - **Espèces émergentes** (jamais définies à la main) : regroupement par proximité génétique, arbre phylogénétique.
 - **Reproduction asexuée** au départ (un parent, un enfant muté).
@@ -61,8 +62,9 @@ Principe : **chaque avantage a un coût**, sinon tout converge vers une seule su
 | température préférée | prospère dans son climat | pénalité quand le climat local s'en écarte |
 | investissement reproductif | peu de petits bien dotés, ou beaucoup de petits | compromis nombre/qualité |
 | prudence/agressivité | meilleure chasse ou meilleure fuite | risque et dépense d'énergie |
+| camouflage | moins souvent repéré (par un prédateur comme par une proie) | coût permanent (pigmentation, comportement) |
 
-Commencer avec 6 ou 7 traits au plus. Le génome est une structure isolée (taille fixe, copie, mutation, distance entre deux génomes) pour pouvoir le remplacer ou l'étendre plus tard.
+Commencer avec 6 ou 7 traits au plus. Le camouflage a été ajouté le 7 décembre 2026 (8 traits au total). Le génome est une structure isolée (taille fixe, copie, mutation, distance entre deux génomes) pour pouvoir le remplacer ou l'étendre plus tard.
 
 ### 4.2 Énergie
 Chaque individu a une réserve d'énergie. À chaque tick il paie : métabolisme de base (fonction de la taille), déplacement (vitesse × taille), perception (vision), inadéquation climatique. Il gagne de l'énergie en mangeant. Énergie à zéro = mort. Mort aussi à l'âge maximal (durée de vie dépendant de la taille, avec un peu de variation).
@@ -115,7 +117,7 @@ Chaque étape se termine par : tests qui passent, CI verte, commit clair. S'arr�
 - Projet Tauri + React + TypeScript (Vite).
 - Thread de simulation séparé, avec commandes : nouvelle planète (graine, taille, paramètres), lancer, pause, pas à pas, vitesse.
 - Instantanés binaires compacts (pas de JSON) envoyés à environ 30 Hz : état des plantes, positions et espèces des individus.
-- Rendu des hexagones et des individus avec WebGL (instanciation), caméra avec zoom et déplacement, couleur par espèce ou par biome ou par biomasse.
+- Rendu 3D low poly des hexagones et des individus avec WebGL (instanciation), caméra isométrique à angle fixe avec zoom et déplacement, couleur par espèce ou par biome ou par biomasse. Modèles d'animaux générés à partir du génome ; le camouflage rapproche la couleur de l'animal de celle du biome.
 - Panneau latéral : paramètres de la simulation, statistiques en direct.
 - **Critère de réussite** : 5 000 individus affichés de façon fluide, simulation pilotable depuis l'interface.
 
@@ -132,6 +134,7 @@ Chaque étape se termine par : tests qui passent, CI verte, commit clair. S'arr�
 ## 6. Consignes de travail pour Claude Code
 
 - Travailler une étape à la fois, dans l'ordre. Ne pas anticiper les étapes suivantes.
+- Le 7 décembre 2026, après l'étape 1, consigne d'enchaîner toutes les étapes restantes sans s'arrêter entre chacune.
 - Pas de dépendances inutiles dans `keegan-core` (idéalement uniquement `serde` pour la sérialisation).
 - Tout ce qui touche à la logique de simulation est couvert par des tests unitaires ; les règles de déterminisme (section 3) ne se négocient pas.
 - Documenter chaque paramètre de simulation (nom, unité, valeur par défaut, effet).

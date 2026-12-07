@@ -29,6 +29,29 @@ pub struct Stats {
     pub mean_age: f64,
     /// Nombre d'hexagones occupés par au moins une créature.
     pub occupied_hexes: usize,
+    /// Effectifs par régime : herbivores (régime < 1/3), omnivores, carnivores
+    /// (régime > 2/3).
+    pub herbivores: usize,
+    pub omnivores: usize,
+    pub carnivores: usize,
+    /// Nombre d'espèces vivantes au dernier recensement et nombre total d'espèces
+    /// apparues depuis le début.
+    pub species_alive: usize,
+    pub species_total: usize,
+    /// Température moyenne des terres, en °C.
+    pub mean_land_temperature: f64,
+}
+
+/// Catégorie de régime d'une valeur de régime dans `[0, 1]` : 0 herbivore,
+/// 1 omnivore, 2 carnivore.
+pub fn diet_class(diet: f64) -> usize {
+    if diet < 1.0 / 3.0 {
+        0
+    } else if diet > 2.0 / 3.0 {
+        2
+    } else {
+        1
+    }
 }
 
 impl Stats {
@@ -38,6 +61,10 @@ impl Stats {
         let mut traits = [TraitSummary::default(); GENE_COUNT];
         let mut mean_energy_fraction = 0.0;
         let mut mean_age = 0.0;
+        let mut classes = [0usize; 3];
+        for c in creatures {
+            classes[diet_class(c.phenotype.diet)] += 1;
+        }
         if n > 0 {
             let mut sum = [0.0; GENE_COUNT];
             let mut sum2 = [0.0; GENE_COUNT];
@@ -83,6 +110,12 @@ impl Stats {
             mean_energy_fraction,
             mean_age,
             occupied_hexes,
+            herbivores: classes[0],
+            omnivores: classes[1],
+            carnivores: classes[2],
+            species_alive: world.species().alive_count(),
+            species_total: world.species().all().len(),
+            mean_land_temperature: world.climate().mean_land_temperature(planet),
         }
     }
 
@@ -123,6 +156,8 @@ mod tests {
             assert!(ts.std >= 0.0);
         }
         assert!(s.mean_energy_fraction > 0.0 && s.mean_energy_fraction <= 1.0);
+        assert_eq!(s.herbivores + s.omnivores + s.carnivores, s.population);
+        assert!(s.species_alive >= 1 && s.species_alive <= s.species_total);
     }
 
     #[test]

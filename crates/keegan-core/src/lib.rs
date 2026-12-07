@@ -8,6 +8,7 @@
 
 pub mod behavior;
 pub mod biome;
+pub mod climate;
 pub mod creature;
 pub mod genome;
 pub mod hash;
@@ -17,6 +18,7 @@ pub mod params;
 pub mod planet;
 pub mod plants;
 pub mod rng;
+pub mod species;
 pub mod stats;
 pub mod world;
 

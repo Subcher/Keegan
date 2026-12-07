@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use keegan_core::biome::Biome;
 use keegan_core::genome::Trait;
+use keegan_core::params::ClimateMode;
 use keegan_core::{SimParams, StateHash, Stats, World};
 
 const USAGE: &str = "\
@@ -17,12 +18,18 @@ Options :
   --width N          largeur de la carte en hexagones (défaut : 128)
   --height N         hauteur de la carte en hexagones (défaut : 80)
   --no-wrap          désactive le bouclage horizontal
+  --climate MODE     climat : fixed, seasonal (défaut) ou drift
   --initial N        nombre de créatures initiales (défaut : 400)
   --max-pop N        plafond de population (défaut : 20000)
+  --params FICHIER   charge les paramètres depuis un fichier JSON (les champs
+                     absents gardent leur valeur par défaut ; les options
+                     ci-dessus s'appliquent ensuite)
+  --dump-params      affiche les paramètres effectifs en JSON et quitte
   -h, --help         affiche cette aide
 ";
 
 struct Options {
+    dump_params: bool,
     seed: u64,
     ticks: u64,
     report_every: u64,
@@ -31,11 +38,21 @@ struct Options {
 
 fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
     let mut opts = Options {
+        dump_params: false,
         seed: 1,
         ticks: 5000,
         report_every: 250,
         params: SimParams::default(),
     };
+    // Le fichier de paramètres est lu en premier pour que les autres options le complètent.
+    if let Some(pos) = args.iter().position(|a| a == "--params") {
+        let path = args
+            .get(pos + 1)
+            .ok_or_else(|| "--params attend un chemin".to_string())?;
+        let text = std::fs::read_to_string(path).map_err(|e| format!("lecture de {path} : {e}"))?;
+        opts.params = serde_json::from_str(&text)
+            .map_err(|e| format!("paramètres invalides ({path}) : {e}"))?;
+    }
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = |name: &str| -> Result<u64, String> {
@@ -56,6 +73,19 @@ fn parse_args(args: &[String]) -> Result<Option<Options>, String> {
             "--width" => opts.params.world.width = to_u32(value("--width")?, "--width")?,
             "--height" => opts.params.world.height = to_u32(value("--height")?, "--height")?,
             "--no-wrap" => opts.params.world.wrap_x = false,
+            "--climate" => {
+                let v = it.next().ok_or("--climate attend une valeur")?;
+                opts.params.climate.mode = match v.as_str() {
+                    "fixed" => ClimateMode::Fixed,
+                    "seasonal" => ClimateMode::Seasonal,
+                    "drift" => ClimateMode::Drift,
+                    other => return Err(format!("--climate : mode inconnu « {other} »")),
+                };
+            }
+            "--params" => {
+                it.next();
+            }
+            "--dump-params" => opts.dump_params = true,
             "--initial" => {
                 opts.params.creatures.initial_count = to_u32(value("--initial")?, "--initial")?
             }
@@ -100,29 +130,49 @@ fn print_planet(world: &World) {
 
 fn print_header() {
     print!(
-        "{:>8} {:>7} {:>8} {:>8} {:>8} {:>6} {:>6}",
-        "tick", "pop", "naiss.", "faim", "vieil.", "bio%", "éner%"
+        "{:>8} {:>6} {:>6} {:>5} {:>5} {:>4} {:>7} {:>7} {:>7} {:>6} {:>5} {:>6}",
+        "tick",
+        "pop",
+        "herb",
+        "omni",
+        "carn",
+        "esp",
+        "naiss.",
+        "faim",
+        "préd.",
+        "vieil.",
+        "bio%",
+        "T°C"
     );
     for t in Trait::ALL {
-        print!(" {:>13}", t.name());
+        print!(" {:>12}", t.name());
     }
     println!();
 }
 
 fn print_row(s: &Stats, prev: &Stats) {
+    let d = |a: u64, b: u64| a - b;
     print!(
-        "{:>8} {:>7} {:>8} {:>8} {:>8} {:>6.1} {:>6.1}",
+        "{:>8} {:>6} {:>6} {:>5} {:>5} {:>4} {:>7} {:>7} {:>7} {:>6} {:>5.1} {:>6.1}",
         s.tick,
         s.population,
-        s.counters.births - prev.counters.births,
-        s.counters.deaths_starvation - prev.counters.deaths_starvation,
-        s.counters.deaths_old_age - prev.counters.deaths_old_age,
+        s.herbivores,
+        s.omnivores,
+        s.carnivores,
+        s.species_alive,
+        d(s.counters.births, prev.counters.births),
+        d(
+            s.counters.deaths_starvation,
+            prev.counters.deaths_starvation
+        ),
+        d(s.counters.deaths_predation, prev.counters.deaths_predation),
+        d(s.counters.deaths_old_age, prev.counters.deaths_old_age),
         100.0 * s.biomass / s.biomass_capacity.max(1e-12),
-        100.0 * s.mean_energy_fraction,
+        s.mean_land_temperature,
     );
     for t in Trait::ALL {
         let ts = s.trait_summary(t);
-        print!(" {:>7.2}±{:<5.2}", ts.mean, ts.std);
+        print!(" {:>6.2}±{:<5.2}", ts.mean, ts.std);
     }
     println!();
 }
@@ -140,6 +190,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.dump_params {
+        println!("{}", serde_json::to_string_pretty(&opts.params).unwrap());
+        return ExitCode::SUCCESS;
+    }
 
     let mut world = match World::new(opts.seed, opts.params) {
         Ok(w) => w,

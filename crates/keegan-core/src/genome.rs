@@ -8,7 +8,7 @@ use crate::hash::{StateHash, StateHasher};
 use crate::rng::Rng;
 
 /// Nombre de gènes.
-pub const GENE_COUNT: usize = 5;
+pub const GENE_COUNT: usize = 8;
 
 /// Les traits portés par le génome, dans l'ordre des gènes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -20,10 +20,16 @@ pub enum Trait {
     Speed = 1,
     /// Vision : rayon de perception, contre un coût permanent.
     Vision = 2,
-    /// Investissement reproductif : énergie donnée à chaque enfant.
-    Reproduction = 3,
+    /// Régime : 0 herbivore, 1 carnivore. Un généraliste digère mal les deux.
+    Diet = 3,
     /// Température préférée.
     TemperaturePref = 4,
+    /// Investissement reproductif : énergie donnée à chaque enfant.
+    Reproduction = 5,
+    /// Agressivité (1) ou prudence (0) : meilleure chasse ou meilleure fuite.
+    Aggression = 6,
+    /// Camouflage : moins souvent repéré, contre un coût permanent.
+    Camouflage = 7,
 }
 
 impl Trait {
@@ -31,8 +37,11 @@ impl Trait {
         Trait::Size,
         Trait::Speed,
         Trait::Vision,
-        Trait::Reproduction,
+        Trait::Diet,
         Trait::TemperaturePref,
+        Trait::Reproduction,
+        Trait::Aggression,
+        Trait::Camouflage,
     ];
 
     /// Nom court, pour l'affichage.
@@ -41,8 +50,11 @@ impl Trait {
             Trait::Size => "taille",
             Trait::Speed => "vitesse",
             Trait::Vision => "vision",
-            Trait::Reproduction => "repro",
+            Trait::Diet => "régime",
             Trait::TemperaturePref => "temp",
+            Trait::Reproduction => "repro",
+            Trait::Aggression => "agress",
+            Trait::Camouflage => "camoufl",
         }
     }
 }
@@ -150,7 +162,7 @@ mod tests {
     #[test]
     fn mutation_nulle() {
         let mut r = Rng::new(2);
-        let g = Genome::from_genes([0.1, 0.2, 0.3, 0.4, 0.5]);
+        let g = Genome::from_genes([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]);
         assert_eq!(g.mutated(&mut r, 0.0), g);
     }
 
