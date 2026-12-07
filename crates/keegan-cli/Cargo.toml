@@ -1,0 +1,14 @@
+[package]
+name = "keegan-cli"
+description = "Lance un run Keegan en ligne de commande et affiche des statistiques."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "keegan"
+path = "src/main.rs"
+
+[dependencies]
+keegan-core = { path = "../keegan-core" }

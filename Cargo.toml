@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/keegan-core", "crates/keegan-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.97"
+
+# Les tests tournent avec un minimum d'optimisation pour rester rapides.
+# Le niveau d'optimisation ne change pas le résultat des calculs flottants en Rust
+# (pas de fast-math, pas de contraction FMA implicite) : le hash de référence est
+# identique en debug et en release.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+debug = 1
