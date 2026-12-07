@@ -23,7 +23,7 @@ use crate::climate::Climate;
 use crate::creature::{normalize, Creature, CreatureId, DeathCause, Phenotype};
 use crate::genome::{Genome, Trait, GENE_COUNT};
 use crate::hash::{StateHash, StateHasher};
-use crate::hex::{HexIndex, NO_HEX};
+use crate::hex::{sorted_disk_offsets, HexIndex, NO_HEX};
 use crate::params::{CreatureParams, ParamError, SimParams};
 use crate::planet::{Planet, Terrain};
 use crate::plants::Vegetation;
@@ -75,6 +75,8 @@ pub struct World {
     pub(crate) policy: RuleBased,
     // Tampons de travail, réutilisés d'un tick à l'autre (pas d'état).
     disk_buf: Vec<(HexIndex, u32)>,
+    /// Décalages des disques de vision triés par distance, par rayon (cache).
+    disk_offsets: Vec<Vec<(i32, i32, u32)>>,
     cell_buf: Vec<CellView>,
     other_buf: Vec<CreatureView>,
     dead_buf: Vec<bool>,
@@ -159,6 +161,7 @@ impl World {
             counters: Counters::default(),
             species: SpeciesRegistry::default(),
             disk_buf: Vec::new(),
+            disk_offsets: Vec::new(),
             cell_buf: Vec::new(),
             other_buf: Vec::new(),
             dead_buf: Vec::new(),
@@ -212,6 +215,7 @@ impl World {
             counters,
             species,
             disk_buf: Vec::new(),
+            disk_offsets: Vec::new(),
             cell_buf: Vec::new(),
             other_buf: Vec::new(),
             dead_buf: Vec::new(),
@@ -371,6 +375,7 @@ impl World {
             counters,
             policy,
             disk_buf,
+            disk_offsets,
             cell_buf,
             other_buf,
             dead_buf,
@@ -396,8 +401,12 @@ impl World {
             let room = (ph.energy_capacity - c.energy).max(0.0);
 
             // Perception : hexagones de terre dans le rayon de vision, par distance.
-            grid.disk(c.hex, ph.vision_radius, disk_buf);
-            disk_buf.sort_by_key(|&(_, d)| d); // tri stable : ordre fixe à distance égale
+            // Ordre : distance croissante, puis ordre fixe de `HexGrid::disk`.
+            let radius = ph.vision_radius as usize;
+            while disk_offsets.len() <= radius {
+                disk_offsets.push(sorted_disk_offsets(disk_offsets.len() as u32));
+            }
+            grid.disk_sorted(c.hex, ph.vision_radius, &disk_offsets[radius], disk_buf);
             cell_buf.clear();
             other_buf.clear();
             for &(h, d) in disk_buf.iter() {

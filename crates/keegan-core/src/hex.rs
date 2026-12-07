@@ -174,6 +174,30 @@ impl HexGrid {
         }
     }
 
+    /// Comme [`Self::disk`] suivi d'un tri stable par distance, mais sans tri :
+    /// `offsets` vient de [`sorted_disk_offsets`] pour le même rayon. L'ordre de
+    /// `disk` ne dépend que des décalages axiaux, donc l'ordre trié est le même pour
+    /// tous les centres.
+    pub fn disk_sorted(
+        &self,
+        center: HexIndex,
+        radius: u32,
+        offsets: &[(i32, i32, u32)],
+        out: &mut Vec<(HexIndex, u32)>,
+    ) {
+        assert!(
+            radius <= self.max_disk_radius(),
+            "rayon trop grand pour la carte"
+        );
+        out.clear();
+        let c = self.to_axial(center);
+        for &(dq, dr, d) in offsets {
+            if let Some(i) = self.from_axial(Axial::new(c.q + dq, c.r + dr)) {
+                out.push((i, d));
+            }
+        }
+    }
+
     /// Remplit `out` avec les hexagones à distance ≤ `radius` de `center`, et leur distance.
     ///
     /// Ordre : lignes de haut en bas (`dr` de `-radius` à `radius`), puis `dq` croissant.
@@ -216,8 +240,42 @@ impl HexGrid {
     }
 }
 
+/// Décalages axiaux `(dq, dr, distance)` d'un disque de rayon `radius`, dans l'ordre
+/// de [`HexGrid::disk`] trié (de façon stable) par distance croissante.
+pub fn sorted_disk_offsets(radius: u32) -> Vec<(i32, i32, u32)> {
+    let r = radius as i32;
+    let mut out = Vec::new();
+    for dr in -r..=r {
+        let q_min = (-r).max(-dr - r);
+        let q_max = r.min(-dr + r);
+        for dq in q_min..=q_max {
+            let d = ((dq.abs() + (dq + dr).abs() + dr.abs()) / 2) as u32;
+            out.push((dq, dr, d));
+        }
+    }
+    out.sort_by_key(|&(_, _, d)| d);
+    out
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn disque_trie_identique_au_tri_du_disque() {
+        for wrap in [false, true] {
+            let g = HexGrid::new(17, 11, wrap);
+            for radius in 0..=4 {
+                let offsets = sorted_disk_offsets(radius);
+                let (mut a, mut b) = (Vec::new(), Vec::new());
+                for c in 0..g.len() as HexIndex {
+                    g.disk(c, radius, &mut a);
+                    a.sort_by_key(|&(_, d)| d);
+                    g.disk_sorted(c, radius, &offsets, &mut b);
+                    assert_eq!(a, b);
+                }
+            }
+        }
+    }
     use super::*;
 
     #[test]
